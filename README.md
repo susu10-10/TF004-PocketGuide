@@ -1,8 +1,16 @@
 # Terraform Associate 004 Pocket Guide
 
- <a href="https://www.credly.com/badges/35b5a2fc-d497-42a8-bb21-dbaaba952338/public_url" title="Terraform Associate">
-    <img src="https://images.credly.com/size/70x70/images/0e717fa5-93a1-4203-964c-051b4734b7eb/blob" alt="Terraform Associate" height="70" />
-  </a>
+## Certification
+
+<a href="https://www.credly.com/badges/35b5a2fc-d497-42a8-bb21-dbaaba952338/public_url" target="_blank">
+  <img
+    src="./assets/terraform-img.png"
+    alt="HashiCorp Certified: Terraform Associate"
+    width="90"
+    height="90"
+  />
+</a>
+
 
 A concise, structured study material made to assist in preparation for the **HashiCorp Certified: Terraform Associate (004)** exam.  
 
