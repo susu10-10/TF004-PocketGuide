@@ -22,9 +22,9 @@ We'll examine each sub-objective with the full code explanations you've asked fo
 
 *Source: [`Import Terraform configuration`](https://developer.hashicorp.com/terraform/tutorials/state/state-import), [`Import an existing resource`](https://developer.hashicorp.com/terraform/cli/v1.12.x/import/usage), [`Command: import`](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/import)*
 
-### 7a.1: The Problem — Brownfield Deployments and the Need for Import
+### 7a.1: The Problem: Brownfield Deployments and the Need for Import
 
-Most organizations don't start with a greenfield Terraform deployment. They have existing infrastructure `EC2 instances`, `S3 buckets`, `databases`—that was created manually through the AWS Console, CLI scripts, or other tools. Terraform knows nothing about these resources.
+Most organizations don't start with a greenfield Terraform deployment. They have existing infrastructure `EC2 instances`, `S3 buckets`, `databases` that was created manually through the AWS Console, CLI scripts, or other tools. Terraform knows nothing about these resources.
 
 Import is the process of bringing this existing "brownfield" infrastructure under Terraform management without destroying and recreating it.
 
@@ -51,8 +51,8 @@ resource "aws_s3_bucket" "legacy_assets" {
 
 **Explanation:**
 
-- `resource "aws_s3_bucket" "legacy_assets" {` — Declares the resource block. `aws_s3_bucket` is the resource type from the AWS provider. `legacy_assets` is the local name you're giving it in Terraform. This local name can be anything you want; it doesn't need to match the real bucket name.
-- `bucket = "my-company-legacy-assets"` — This is a required argument that tells the AWS provider which bucket to manage. The value must be exactly the name of the existing S3 bucket in AWS.
+- `resource "aws_s3_bucket" "legacy_assets" {` Declares the resource block. `aws_s3_bucket` is the resource type from the AWS provider. `legacy_assets` is the local name you're giving it in Terraform. This local name can be anything you want; it doesn't need to match the real bucket name.
+- `bucket = "my-company-legacy-assets"` This is a required argument that tells the AWS provider which bucket to manage. The value must be exactly the name of the existing S3 bucket in AWS.
 
 **Step 2: Write the `import` block.**
 
@@ -74,9 +74,9 @@ import {
 
 **Explanation:**
 
-- `import {` — Declares an import block. You can have multiple `import` blocks per configuration, one for each resource you're importing.
-- `id = "my-company-legacy-assets"` — The identifier that the cloud provider uses to uniquely locate this resource. For `aws_s3_bucket`, the identifier is the bucket name. For `aws_instance`, it would be the instance ID (`i-12345`). For `aws_vpc`, it's the VPC ID (`vpc-abc123`). This is provider-specific; always check the provider documentation for the correct ID format.
-- `to = aws_s3_bucket.legacy_assets` — The destination resource address. This must exactly match the resource type and local name you defined in Step 1. Terraform will bind the existing resource to this address in the state file.
+- `import {` Declares an import block. You can have multiple `import` blocks per configuration, one for each resource you're importing.
+- `id = "my-company-legacy-assets"` The identifier that the cloud provider uses to uniquely locate this resource. For `aws_s3_bucket`, the identifier is the bucket name. For `aws_instance`, it would be the instance ID (`i-12345`). For `aws_vpc`, it's the VPC ID (`vpc-abc123`). This is provider-specific; always check the provider documentation for the correct ID format.
+- `to = aws_s3_bucket.legacy_assets` The destination resource address. This must exactly match the resource type and local name you defined in Step 1. Terraform will bind the existing resource to this address in the state file.
 
 **Step 3: Run `terraform plan`.**
 
@@ -106,7 +106,7 @@ Terraform imports the resource into the state file. From this point forward, Ter
 
 **Step 6: (Optional) Remove the `import` block.**
 
-Once the import is complete and the resource is in state, the `import` block has done its job. You can remove it or keep it as a historical record of where the resource came from. The block is idempotent—if you run `apply` again with the block still present, Terraform sees the resource is already in state and does nothing.
+Once the import is complete and the resource is in state, the `import` block has done its job. You can remove it or keep it as a historical record of where the resource came from. The block is idempotent, if you run `apply` again with the block still present, Terraform sees the resource is already in state and does nothing.
 
 ---
 
@@ -143,9 +143,9 @@ import {
 
 **Explanation:**
 
-- `for_each = { ... }` — Defines a map where keys are the Terraform instance keys (`web`, `api`, `worker`) and values are the cloud identifiers (`i-abc123`, etc.).
-- `id = each.value` — For each iteration, sets the import ID to the cloud resource identifier.
-- `to = aws_instance.legacy_servers[each.key]` — Specifies the exact resource instance address using the `each.key` as the index.
+- `for_each = { ... }` Defines a map where keys are the Terraform instance keys (`web`, `api`, `worker`) and values are the cloud identifiers (`i-abc123`, etc.).
+- `id = each.value` For each iteration, sets the import ID to the cloud resource identifier.
+- `to = aws_instance.legacy_servers[each.key]` Specifies the exact resource instance address using the `each.key` as the index.
 
 ---
 
@@ -177,7 +177,7 @@ The official study guide lists these critical limitations:
 
 ---
 
-### 7a.6: Hands-On Lab — Configuration-Driven Import with Local Provider
+### 7a.6: Hands-On Lab: Configuration-Driven Import with Local Provider
 
 We'll simulate importing an existing file that was created outside Terraform.
 
@@ -220,9 +220,9 @@ import {
 
 **Line-by-line:**
 
-- `import {` — Declares the import block for this resource.
-- `id = "${path.module}/manual-resource.txt"` — The identifier. For `local_file`, the `id` is the SHA256 hash of the file content. However, the import process accepts the file path as the identifier and computes the hash internally. `${path.module}` is a built-in value that evaluates to the absolute path of the directory containing the module where this expression appears.
-- `to = local_file.imported_file` — Ties the import to the `resource "local_file" "imported_file"` block we defined.
+- `import {` Declares the import block for this resource.
+- `id = "${path.module}/manual-resource.txt"` The identifier. For `local_file`, the `id` is the SHA256 hash of the file content. However, the import process accepts the file path as the identifier and computes the hash internally. `${path.module}` is a built-in value that evaluates to the absolute path of the directory containing the module where this expression appears.
+- `to = local_file.imported_file` Ties the import to the `resource "local_file" "imported_file"` block we defined.
 
 **Step 3: Run the import workflow.**
 
@@ -462,7 +462,7 @@ CI workflow example (simplified):
 - Limit `terraform state push` usage; prefer `terraform import` / `state mv` for controlled edits.
 
 
-### 7b.7: Hands-On Lab — State Inspection
+### 7b.7: Hands-On Lab: State Inspection
 
 We'll use the state file from any previous lab (e.g., the `obj6d-lab` or create a quick one).
 
@@ -519,7 +519,7 @@ resource "local_file" "log" {
 
 *Source: [`Debugging Terraform`](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging), [`Enable Terraform logs`](https://developer.hashicorp.com/terraform/tutorials/configuration-language/troubleshooting-workflow#enable-terraform-logging)*
 
-### 7c.1: The Problem — When Terraform Fails, You Need More Information
+### 7c.1: The Problem: When Terraform Fails, You Need More Information
 
 When Terraform behaves unexpectedly, a plan shows changes it shouldn't, an apply fails with a cryptic error, a provider returns an API error, you need more information than the CLI provides by default. Terraform has a comprehensive logging system that can be enabled via environment variables.
 
@@ -613,7 +613,7 @@ This produces JSON-encoded log lines at the `TRACE` level or higher, suitable fo
 
 ---
 
-### 7c.7: Hands-On Lab — Enable Logging
+### 7c.7: Hands-On Lab: Enable Logging
 
 We'll enable logging for a simple operation and inspect the output.
 
@@ -687,11 +687,11 @@ unset TF_LOG_PATH
 
 </details>
 
-## 7b.8: Refactor state — move, rename, and `moved` blocks
+## 7b.8: Refactor state: move, rename, and `moved` blocks
 
 Sometimes you need to rename resources, move them between modules, or change the logical addressing without recreating the real-world resource. Terraform supports safe refactoring via CLI commands and configuration helpers.
 
-- `terraform state mv OLD_ADDR NEW_ADDR` — Move a resource or an instance within the state file. This does not change the real resource, only the state mapping.
+- `terraform state mv OLD_ADDR NEW_ADDR` Move a resource or an instance within the state file. This does not change the real resource, only the state mapping.
 
 Example: move a resource into a module after refactoring your configuration:
 
@@ -700,9 +700,9 @@ Example: move a resource into a module after refactoring your configuration:
 terraform state mv aws_instance.web module.web.aws_instance.web
 ```
 
-- `terraform state rm ADDR` — Remove a resource from state without destroying the underlying resource (useful when you intentionally want Terraform to stop managing it).
+- `terraform state rm ADDR` Remove a resource from state without destroying the underlying resource (useful when you intentionally want Terraform to stop managing it).
 
-- `moved` block in configuration (Terraform 1.4+) — Declare stable migrations so Terraform can automatically rewrite state during `terraform init`/`apply` without manual CLI state moves. Use `moved` to record renames safely in VCS.
+- `moved` block in configuration (Terraform 1.4+): Declare stable migrations so Terraform can automatically rewrite state during `terraform init`/`apply` without manual CLI state moves. Use `moved` to record renames safely in VCS.
 
 Example `moved` block:
 
@@ -716,7 +716,7 @@ moved {
 
 This tells Terraform that the resource address `aws_instance.old_name` has moved to `module.web.aws_instance.web`. When you run `terraform init` or `terraform apply`, Terraform updates the state accordingly.
 
-Hands-On Lab — Move a resource into a module
+Hands-On Lab: Move a resource into a module
 
 1. Create a simple config with `resource "local_file" "orphan" { ... }` and `terraform apply`.
 2. Create a `module` directory and move the `local_file` block into the module, changing the address to `module.m.local_file.orphan`.
@@ -734,20 +734,20 @@ Terraform (and providers) sometimes surface secrets in logs, state, or configura
 - Do not enable `TF_LOG=TRACE/DEBUG` in production for long periods; logs may contain credential material. If you must capture verbose logs for troubleshooting, rotate the credentials immediately afterward.
 - Use remote backends with encryption-at-rest (S3 with SSE, GCS, Azure Blob Storage) and restrict access with IAM roles. For extra safety, enable server-side encryption with customer-managed keys.
 
-Secrets Lab — Use a secret manager
+Secrets Lab: Use a secret manager
 
 1. Store a secret in Vault or your cloud provider's secret manager.
 2. Configure your provider to read the secret at runtime (provider-specific example: `data "vault_generic_secret" ...`).
 3. Reference the secret in resources/locals but mark outputs referencing it as `sensitive = true`.
 4. Run `terraform plan` and verify secrets do not appear in plan output or `terraform show` unless explicitly requested with `-json` (which should be used cautiously).
 
-### Logging and Secrets — Safety Guidance
+### Logging and Secrets: Safety Guidance
 
 - Avoid enabling `TF_LOG=TRACE/DEBUG` in environments where secrets (API keys, client secrets) might be emitted to logs. Provider requests and responses can include sensitive fields.
 - In CI, prefer `TF_LOG=WARN` and capture logs to an artifact only for failed runs. Use your CI provider's log-redaction features to mask known secret patterns.
 - If you must collect verbose logs for support, rotate any credentials used during the debug session and store logs in a restricted location.
 
---
+
 
 ## Objective 7: Quiz
 
