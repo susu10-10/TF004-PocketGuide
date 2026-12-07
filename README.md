@@ -111,20 +111,20 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 - **Original practice material:** Every quiz in this guide consists of **original certification-style practice questions** written from the public Terraform documentation. They are not official HashiCorp exam questions and do not reproduce real exam content.
 - **Exam strategy disclaimer:** Each chapter's **"How HashiCorp Can Test This"** section reflects general study strategy, terminology contrasts, and common practitioner mistakes, not knowledge of undisclosed exam questions.
 - **Hidden answers:** Answers live inside collapsible `<details>` (`Show answers`) blocks at the end of each quiz so you can test yourself before checking explanations.
-- **Verified question counts (TF004 Pocket Guide 2.0 complete):**
+- **Practice question totals (TF004 Pocket Guide 2.0):**
 
-| Objective | Chapter Quiz Target | Status |
+| Objective | Chapter Quiz Target | Total |
 |---|---:|---|
-| Obj 1: IaC with Terraform | ≥ 25 | 25 verified (`O1-Q01` to `O1-Q25`) |
-| Obj 2: Terraform fundamentals | ≥ 25 | 25 verified (`O2-Q01` to `O2-Q25`) + 12 mini-quiz |
-| Obj 3: Core Terraform workflow | ≥ 25 | 25 verified (`O3-Q01` to `O3-Q25`) + 21 mini-quiz |
-| Obj 4: Terraform configuration (Parts 1 & 2) | ≥ 35 | 39 verified (`O4-Q01` to `O4-Q39`) + 24 mini-quiz |
-| Obj 5: Terraform modules | ≥ 25 | 25 verified (`O5-Q01` to `O5-Q25`) + 12 mini-quiz |
-| Obj 6: Terraform state management | ≥ 30 | 30 verified (`O6-Q01` to `O6-Q30`) + 12 mini-quiz |
-| Obj 7: Maintain infrastructure with Terraform | ≥ 15 | 18 verified (`O7-Q01` to `O7-Q18`) + 9 mini-quiz |
-| Obj 8: HCP Terraform | ≥ 20 | 25 verified (`O8-Q01` to `O8-Q25`) + 12 mini-quiz |
-| Mixed cross-objective scenarios | 40 | 40 verified (`MIX-Q01` to `MIX-Q40`) |
-| **Total** | **≥ 240** | **252 main verified (212 chapter + 40 mixed) + 102 mini-quiz = 354 total** |
+| Obj 1: IaC with Terraform | ≥ 25 | 25 (`O1-Q01` to `O1-Q25`) |
+| Obj 2: Terraform fundamentals | ≥ 25 | 25 (`O2-Q01` to `O2-Q25`) + 12 mini-quiz |
+| Obj 3: Core Terraform workflow | ≥ 25 | 25 (`O3-Q01` to `O3-Q25`) + 21 mini-quiz |
+| Obj 4: Terraform configuration (Parts 1 & 2) | ≥ 35 | 39 (`O4-Q01` to `O4-Q39`) + 24 mini-quiz |
+| Obj 5: Terraform modules | ≥ 25 | 25 (`O5-Q01` to `O5-Q25`) + 12 mini-quiz |
+| Obj 6: Terraform state management | ≥ 30 | 30 (`O6-Q01` to `O6-Q30`) + 12 mini-quiz |
+| Obj 7: Maintain infrastructure with Terraform | ≥ 15 | 18 (`O7-Q01` to `O7-Q18`) + 9 mini-quiz |
+| Obj 8: HCP Terraform | ≥ 20 | 25 (`O8-Q01` to `O8-Q25`) + 12 mini-quiz |
+| Mixed cross-objective scenarios | 40 | 40 (`MIX-Q01` to `MIX-Q40`) |
+| **Total** | **≥ 240** | **252 verified questions** (212 chapter + 40 mixed) + 102 mini-quiz = **354 total** |
 
 
 

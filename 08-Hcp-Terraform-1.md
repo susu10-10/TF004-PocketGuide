@@ -255,21 +255,31 @@ This is one of the **14 mandatory comparisons** across the guide and a classic e
 
 ### 8c.3: Variable Sets and Exact HCP Terraform Variable Precedence
 
-**Variable Sets** let you define reusable Terraform variables and environment variables (like common tags or OIDC role settings) once and attach them at three scopes: **Global** (entire organization), **Project-scoped** (one or more projects), or **Workspace-scoped** (specific workspaces).
+**Variable Sets** let you define reusable Terraform variables and environment variables (like common tags or OIDC role settings) once and attach them at three scopes: **Global** (entire organization), **Project-scoped** (one or more projects), or **Workspace-scoped** (specific workspaces). Both **organizations** and **projects** can own variable sets, and ownership directly affects precedence!
 
-A variable set can also be flagged as a **Priority Variable Set** (`priority = true`) when platform security admins need to enforce an organization-wide value that individual workspaces cannot override!
+A variable set can also be flagged as a **Priority Variable Set** (`priority = true`) when platform security admins need to enforce values that workspaces and CLI flags cannot override. Notice the key exam rule: **Priority sets enforce top-down** (global and organization-owned beat project-owned), whereas **non-priority sets resolve bottom-up** (more specific and project-owned beat organization-owned and global)!
 
-**Variable Precedence in HCP Terraform (Highest -> Lowest):**
+**Official Variable Precedence in HCP Terraform (Highest -> Lowest):**
 
-1. **Priority Variable Sets** (overrides workspace-specific variables and even CLI `-var` flags! Among multiple priority sets: workspace-scoped > project-scoped > global organization-scoped)
-2. **Run-specific CLI variables** (`-var`, `-var-file`, and local `*.auto.tfvars` / `terraform.tfvars` uploaded with the config)
-3. **Workspace-specific variables** (defined directly on the individual workspace in HCP Terraform, including workspace environment variables `TF_VAR_*` executed inside the remote runner)
-4. **Workspace-scoped Variable Sets** (non-priority)
-5. **Project-scoped Variable Sets** (non-priority)
-6. **Organization-wide (Global) Variable Sets** (non-priority)
-7. **`default` value** inside the `variable {}` block
+1. **Priority global variable sets** *(highest precedence of all)*
+2. **Priority project-scoped variable set (organization-owned)**
+3. **Priority workspace-scoped variable set (organization-owned)**
+4. **Priority project-scoped variable set (project-owned)**
+5. **Priority workspace-scoped variable set (project-owned)**
+6. **Command-line argument variables** (`-var` or `-var-file` in CLI-driven runs)
+7. **Local `TF_VAR_*` environment variables** (in CLI-driven runs; overwrites workspace-specific, non-priority variable sets, and `.auto.tfvars`)
+8. **Workspace-specific variables** (defined directly on the workspace in HCP Terraform)
+9. **Workspace-scoped variable set (project-owned)** *(non-priority)*
+10. **Project-scoped variable set (project-owned)** *(non-priority)*
+11. **Workspace-scoped variable set (organization-owned)** *(non-priority)*
+12. **Project-scoped variable set (organization-owned)** *(non-priority)*
+13. **Global variable sets** *(non-priority)*
+14. **`*.auto.tfvars` files**
+15. **`terraform.tfvars` file** *(followed by `default` inside the `variable {}` block)*
 
-> **Remote-run `TF_VAR_*` nuance (Exam Trap!):** During a **Remote** execution run in HCP Terraform, `TF_VAR_*` variables exported in your **local laptop shell** are **NOT** automatically transmitted to HCP Terraform's remote worker! To pass `TF_VAR_*` to a remote run, configure them as **Environment Variables** inside the HCP Terraform workspace or a Variable Set (or pass Terraform variables explicitly via `-var` in CLI-driven runs).
+> **Two subtle precedence traps to remember:**
+> - **Lexical tie-breaking:** When two variable sets at the exact same scope and ownership level define the same key, HCP Terraform picks the set whose name comes first in UTF-8 lexical (alphabetical) order (for example, `A_Variable_Set` beats `B_Variable_Set`), regardless of which was edited more recently.
+> - **CLI-driven vs VCS/UI runs for `TF_VAR_*`:** In **CLI-driven** workflows, your local `TF_VAR_*` environment variables are sent as run variables (level 7). In **VCS-driven** or **UI-triggered** runs, no laptop shell is involved, so `TF_VAR_*` must be configured as **Environment Variables** inside the HCP Terraform workspace or a Variable Set.
 
 ### 8c.4: Run Triggers and Health Assessments
 
@@ -421,7 +431,7 @@ Keep these nine Objective 8 exam traps sharp:
 2. **No `terraform plan -out=tfplan` in Remote execution mode:** Speculative `plan` runs remotely without locking or saving a local binary plan file.
 3. **CLI workspaces vs HCP Terraform workspaces:** CLI = alternate state files in one directory; HCP = completely independent deployments with separate repos, variables, RBAC, and Terraform versions.
 4. **Projects & additive RBAC:** Teams are additive (union of permissions), and project-level permissions + project-scoped variable sets cascade to all workspaces in that project.
-5. **Variable precedence:** **Priority variable sets** beat everything (even workspace-specific variables and CLI `-var`), followed by CLI `-var`, workspace-specific variables, workspace variable sets, project variable sets, global variable sets, and defaults.
+5. **Variable precedence:** **Priority variable sets** beat everything (even CLI `-var`, CLI `TF_VAR_*`, and workspace-specific variables) using top-down ownership (`Global` > `Org-owned Project` > `Org-owned Workspace` > `Project-owned Project` > `Project-owned Workspace`). Below priority sets and CLI overrides, **workspace-specific variables** beat non-priority sets (which resolve bottom-up: project-owned > org-owned, workspace > project > global, with alphabetical/lexical tie-breaks), followed by `*.auto.tfvars`, `terraform.tfvars`, and `default`.
 6. **Policy Sets (3 levels) vs Run Tasks (2 levels):** Sentinel/OPA use `hard-mandatory`, `soft-mandatory` (overridable), and `advisory`. Run Tasks (external third-party hooks at `pre-plan`, `post-plan`, `pre-apply`, `post-apply`) use `mandatory` and `advisory`.
 7. **Run Triggers fire on successful `apply` ONLY:** Never on `plan` or failed runs.
 8. **Health Assessments = Drift Detection + Continuous Validation:** Scheduled background checks (including your `check` blocks from 4g), never automatic rollback.
@@ -657,7 +667,7 @@ Your organization has 40 workspaces running Terraform 1.11 in HCP Terraform and 
   - **Source:** [CLI Integration Environment Variables](https://developer.hashicorp.com/terraform/cli/v1.12.x/cloud/settings#environment-variables)
 
 - **O8-Q20: True**
-  - **Explanation:** Priority Variable Sets sit at the very top of HCP Terraform's variable precedence hierarchy, overriding workspace-specific variables, non-priority variable sets, and even CLI `-var` flags.
+  - **Explanation:** Priority Variable Sets sit at the very top of HCP Terraform's variable precedence hierarchy (with priority global and organization-owned sets outranking project-owned priority sets), overriding CLI `-var`/`TF_VAR_*` values, workspace-specific variables, and non-priority variable sets.
   - **Source:** [Variable Precedence](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/variables#precedence)
 
 - **O8-Q21: B (`TF_TOKEN_app_terraform_io`)**
@@ -673,7 +683,7 @@ Your organization has 40 workspaces running Terraform 1.11 in HCP Terraform and 
   - **Source:** [Run Tasks](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/settings/run-tasks)
 
 - **O8-Q24: C (`"t3.medium"`, workspace-specific variable)**
-  - **Explanation:** In standard (non-priority) precedence, more specific scopes win: Workspace-specific variable (`"t3.medium"`) > Workspace variable set > Project variable set (`"t3.small"`) > Global organization variable set (`"t3.micro"`). (Only a **Priority** variable set or CLI `-var` would override the workspace-specific variable.)
+  - **Explanation:** Below priority variable sets and CLI-driven overrides (`-var` / `TF_VAR_*`), **workspace-specific variables** (`"t3.medium"`) override all non-priority variable sets (project-owned sets > org-owned sets; workspace-scoped > project-scoped > global). Same-tier conflicts resolve by UTF-8 lexical (alphabetical) order of the variable set name, not by failing the run (**D**).
   - **Source:** [Variable Precedence](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/variables#precedence)
 
 - **O8-Q25: B (Update the Terraform Version setting on the `dev` workspace first)**
@@ -688,7 +698,7 @@ Your organization has 40 workspaces running Terraform 1.11 in HCP Terraform and 
 
 - **Create Infrastructure (`8a`):** Connect via `cloud {}` block (mutually exclusive with `backend`). Workflows: **VCS-driven**, **CLI-driven**, **API-driven**. Execution modes: **Remote** (full governance), **Local** (state & lock only), **Agent** (private network). Auth CLI via `terraform login` or **`TF_TOKEN_app_terraform_io`** (`1.2+`, NOT `TFE_TOKEN`). `terraform plan -out=tfplan` is NOT supported in Remote mode.
 - **Collaboration & Governance (`8b`):** Additive team RBAC (Org > Project > Workspace). **Sentinel / OPA** policies (`hard-mandatory`, `soft-mandatory`, `advisory`; OPA inspects `input.plan.resource_changes`). **Run Tasks** hook third-party tools (`pre-plan`, `post-plan`, `pre-apply`, `post-apply`; `mandatory` vs `advisory`). **Cost Estimation**, **Private Registry**, **Explorer**, **Change Requests**, **Notifications**.
-- **Workspaces & Projects (`8c`):** HCP workspaces are independent deployments (unlike CLI workspaces). **Variable Precedence:** Priority variable sets > CLI `-var` > Workspace-specific variables > Workspace variable sets > Project variable sets > Global variable sets > `default`. **Run Triggers** fire on successful upstream `apply`. **Health Assessments** = Drift Detection + Continuous Validation.
+- **Workspaces & Projects (`8c`):** HCP workspaces are independent deployments (unlike CLI workspaces). **Variable Precedence:** Priority sets (`Global` > `Org-owned Project` > `Org-owned Workspace` > `Project-owned Project` > `Project-owned Workspace`) > CLI `-var`/`-var-file` > CLI `TF_VAR_*` > Workspace-specific > Non-priority sets (project-owned > org-owned; workspace > project > global; lexical tie-break) > `*.auto.tfvars` > `terraform.tfvars` > `default`. **Run Triggers** fire on successful upstream `apply`. **Health Assessments** = Drift Detection + Continuous Validation.
 - **Integrations (`8d`):** Env overrides (`TF_CLOUD_ORGANIZATION`, `TF_CLOUD_HOSTNAME`, `TF_WORKSPACE`), **Dynamic Provider Credentials** via OIDC (`TFC_AWS_PROVIDER_AUTH` + `TFC_AWS_RUN_ROLE_ARN`), `.terraformignore`, and per-workspace Terraform version pins.
 
 ---

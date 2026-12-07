@@ -1,0 +1,53 @@
+name: TF004 Pocket Guide QA
+
+on:
+  push:
+    branches: [main, v2-revamp]
+  pull_request:
+    branches: [main, v2-revamp]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-examples:
+    name: Terraform fmt & validate (v1.12 baseline)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Terraform 1.12.x (004 exam baseline)
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.12.0"
+          terraform_wrapper: false
+
+      - name: Check formatting across all examples
+        run: terraform fmt -check -recursive examples/
+
+      - name: Validate every example directory
+        env:
+          TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/tf-plugin-cache
+        run: |
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for dir in examples/*/; do
+            echo "::group::Validating $dir"
+            terraform -chdir="$dir" init -backend=false -input=false -no-color
+            terraform -chdir="$dir" validate -no-color
+            echo "::endgroup::"
+          done
+
+  markdown-links:
+    name: Markdown link check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check internal and external Markdown links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --verbose --no-progress --accept 200,204,206,301,302,307,308,429 './**/*.md'
+          fail: true
