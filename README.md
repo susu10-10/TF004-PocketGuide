@@ -15,7 +15,6 @@ A concise, practical study guide for the **HashiCorp Certified: Terraform Associ
 
 All technical explanations and references follow the [Terraform Language Documentation (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x) and HashiCorp's [Terraform Associate (004) Exam Content List](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-review-004).
 
----
 
 ## Why This Project Exists
 
@@ -25,7 +24,7 @@ I used only the official docs to prepare for my exam and passed on the first try
 
 All you need is your own computer, the `terraform` CLI installed, and a bit of steady practice. In this guide, I am **_paying it forward_** by turning those notes into a free, structured resource you can trust for both real work and the 004 exam.
 
----
+
 
 ## Who This Guide Is For & Study Paths
 
@@ -35,7 +34,7 @@ All you need is your own computer, the `terraform` CLI installed, and a bit of s
 | **Practitioners** | Look up a concept, CLI flag, state command, or comparison in under a minute with current Terraform 1.12 syntax and clear deprecation warnings. | Jump straight to the relevant chapter via the Table of Contents below or open the [CLI Appendix](./CLI-Appendix.md). |
 | **004 Exam Candidates** | Match scenarios to the exact 004 sub-objectives (`1a`–`8d`), rule out distractors with clear reasons, and revise fast. | Focus on the 004 emphasis areas (`4f` dependencies/lifecycle, `4g` custom conditions, `4h` ephemeral values/write-only args/Vault, `6b` S3 `use_lockfile`, `8c` projects/variable sets), review every **"How HashiCorp Can Test This"** section, and drill the chapter quizzes. |
 
----
+
 
 ## Table of Contents (Official 004 Objectives)
 
@@ -53,7 +52,7 @@ All you need is your own computer, the `terraform` CLI installed, and a bit of s
 | **Appendix** | Terraform CLI Quick Reference | Commands & CI patterns | [CLI-Appendix.md](./CLI-Appendix.md) |
 | **Labs** | Local Hands-On Examples | Runnable `examples/` guide | [examples/README.md](./examples/README.md) |
 
----
+
 
 ## Quick Start: Zero-Cloud Terraform in 10 Lines
 
@@ -75,7 +74,7 @@ resource "local_file" "hello" {
 
 Save this as `main.tf` in an empty folder and run `terraform init`, `terraform plan`, and `terraform apply`. When you are done experimenting, run `terraform destroy` to clean up.
 
----
+
 
 ## Version & Source Policy
 
@@ -85,7 +84,7 @@ Save this as `main.tf` in an empty folder and run `terraform init`, `terraform p
 - **Deprecated features:** Older patterns you may still encounter in the wild (such as S3 `dynamodb_table` locking, `terraform refresh`, or `terraform taint`) are shown only as *recognise and avoid*, labelled **Deprecated**, next to their modern replacement.
 - **Local validation note:** Runnable examples pin `required_version = ">= 1.12.0"` so both exam-era and newer Terraform CLIs can run them. Where examples are validated on a newer local Terraform CLI (such as `1.15.8`), the validation label states the exact CLI version used.
 
----
+
 
 ## Hands-On Labs & Validation Labels
 
@@ -100,7 +99,7 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 | `🧪 syntax-only` | Cloud, Vault, or HCP Terraform configuration illustrated for reading/reference; not applied locally. |
 | `⚠️ untested: <reason>` | Could not be verified automatically; reason stated explicitly. |
 
----
+
 
 ## How the Practice Questions Work
 
@@ -121,7 +120,7 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 | Obj 8: HCP Terraform | ≥ 20 | Audit & upgrade pending |
 | Mixed cross-objective scenarios | 40 | Planned |
 
----
+
 
 ## Official HashiCorp Resources for the 004 Exam
 
@@ -130,13 +129,13 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 - [Official Sample Questions: Terraform Associate (004)](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-questions-004)
 - [Terraform Language Documentation (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x)
 
----
+
 
 ## License
 
 MIT License: free to use, share, and modify.
 
----
+
 
 ## Contributions
 
