@@ -85,17 +85,17 @@ Registry modules (shorthand):
 
 - `hashicorp/consul/aws` → points to the `aws` submodule in the `consul` module published by `hashicorp`.
 
-- `hashicorp/consul/aws//modules/consul-cluster` — the `//` separates the module path from a subdirectory inside the repository.
+- `hashicorp/consul/aws//modules/consul-cluster` → points to the `consul-cluster` submodule in the `aws` submodule of the `consul` module.
 
 Local modules:
 
-- `./modules/network` — looks for the module in the relative directory modules/network. No version negotiation; changes are immediate.
+- `./modules/network` looks for the module in the relative directory modules/network. No version negotiation; changes are immediate.
 
 Git modules:
 
-- `github.com/org/repo?ref=v1.2.0` — clone the repo and checkout the tag `v1.2.0`.
+- `github.com/org/repo?ref=v1.2.0` clone the repo and checkout the tag `v1.2.0`.
 
-- `github.com/org/repo?ref=feature-branch` — uses a branch.
+- `github.com/org/repo?ref=feature-branch` uses a branch.
 
 > **Important for exam:** When you use a local path, Terraform reads the module source directly from that directory on disk. There is no registry download step, so changes to the local module are reflected the next time you run a plan or apply.
 
@@ -134,23 +134,23 @@ my-module/
 
 Explanation of standard files:
 
-- `main.tf` — The main entry point. Contains `resource` and `data` blocks. For simple modules, this is the only file needed.
+- `main.tf` This is the main entry point. It contains `resource` and `data` blocks. For simple modules, this is the only file needed.
 
-- `variables.tf` — Contains `variable` blocks that define the module's input interface. All variables should have description strings.
+- `variables.tf` Holds the `variable` blocks that define the module's input interface. All variables should have description strings.
 
-- `outputs.tf` — Contains `output` blocks that expose the module's results to the parent module. All outputs should have `description` strings.
+- `outputs.tf` This contains the `output` blocks that expose the module's results to the parent module. All outputs should have `description` strings.
 
-- `README.md` — Markdown documentation. The Terraform Registry displays this. Should describe what the module does, its inputs, outputs, and provide an example.
+- `README.md` Markdown documentation. The Terraform Registry displays this. Should describe what the module does, its inputs, outputs, and provide an example.
 
-- `LICENSE` — The license under which the module is distributed. Important for public modules; organizations often require a clear license before adopting a module.
+- `LICENSE` The license under which the module is distributed. Important for public modules; organizations often require a clear license before adopting a module.
 
-- `modules/` — Contains nested submodules. These are for internal organization; they can be called by the root module of the module. External users can also call them directly using the `//` subdirectory syntax.
+- `modules/` Contains nested submodules. These are for internal organization; they can be called by the root module of the module. External users can also call them directly using the `//` subdirectory syntax.
 
-- `examples/` — Contains example configurations showing how to use the module. Not used by Terraform itself, but helpful for documentation.
+- `examples/` Contains example configurations showing how to use the module. Not used by Terraform itself, but helpful for documentation.
 
 ---
 
-### 5a.6: Hands-On Lab — Sourcing a Local Module
+### 5a.6: Hands-On Lab: Sourcing a Local Module
 
 We'll create a local module and use it.
 
@@ -183,11 +183,11 @@ resource "local_file" "greeting_file" {
 
 Explanation of the resource block:
 
-- `resource "local_file" "greeting_file" {` — Declares a managed resource of type `local_file` with local name `greeting_file`. Terraform will manage this file's lifecycle.
+- `resource "local_file" "greeting_file" {` Declares a managed resource of type `local_file` with local name `greeting_file`. Terraform will manage this file's lifecycle.
 
-- `filename = "${path.module}/greeting.txt"` — Sets the absolute path to the output file. `path.module` is a built-in value that equals the filesystem path of the module where this expression is evaluated (here, ./modules/greeting). So the file will be ./modules/greeting/greeting.txt.
+- `filename = "${path.module}/greeting.txt"` Sets the absolute path to the output file. `path.module` is a built-in value that equals the filesystem path of the module where this expression is evaluated (here, ./modules/greeting). So the file will be ./modules/greeting/greeting.txt.
 
-- `content = "${var.salutation}, ${var.recipient}!"` — Sets the file content. It uses string interpolation to insert the values of two input variables, followed by an exclamation mark.
+- `content = "${var.salutation}, ${var.recipient}!"` Sets the file content. It uses string interpolation to insert the values of two input variables, followed by an exclamation mark.
 
 #### Step 2: Create `modules/greeting/variables.tf`
 
@@ -210,17 +210,17 @@ variable "salutation" {
 
 Explanation of the variable blocks:
 
-- `variable "recipient" {` — Defines an input variable named recipient.
+- `variable "recipient" {` Defines an input variable named recipient.
 
-- `type = string` — Constrains the variable to accept only string values.
+- `type = string` Constrains the variable to accept only string values.
 
-- `description = "..."` — Documents the purpose of the variable (used by the Registry and IDE integrations).
+- `description = "..."` Documents the purpose of the variable (used by the Registry and IDE integrations).
 
-- `# No default; this makes the variable required.` — Because no `default` is set, the user must provide a value for recipient when calling the module.
+- `# No default; this makes the variable required.` Because no `default` is set, the user must provide a value for recipient when calling the module.
 
-- `variable "salutation" {` — Defines a second input variable.
+- `variable "salutation" {` Defines a second input variable.
 
-- `default = "Hello"` — Provides a fallback value. The user may omit this argument, in which case "Hello" is used.
+- `default = "Hello"` Provides a fallback value. The user may omit this argument, in which case "Hello" is used.
 
 #### Step 3: Create `modules/greeting/outputs.tf`
 
@@ -235,11 +235,11 @@ output "file_path" {
 
 Explanation of the output block:
 
-- `output "file_path" {` — Declares an output value named `file_path`.
+- `output "file_path" {` Declares an output value named `file_path`.
 
-- `value = local_file.greeting_file.filename` — The value to export. It references the `filename` attribute of the `local_file.greeting_file` resource we created in `main.tf`.
+- `value = local_file.greeting_file.filename` The value to export. It references the `filename` attribute of the `local_file.greeting_file` resource we created in `main.tf`.
 
-- `description` — Documents the output.
+- `description` Documents the output.
 
 #### Step 4: Create the root module `main.tf`
 
@@ -272,19 +272,19 @@ output "greeting_file_path" {
 
 Explanation of the root module:
 
-- `terraform { ... }` — Sets up the required provider (`local`) with a version constraint.
+- `terraform { ... }` Sets up the required provider (`local`) with a version constraint.
 
-- `module "my_greeting" {` — Creates a child module instance named `my_greeting`.
+- `module "my_greeting" {` Creates a child module instance named `my_greeting`.
 
-- `source = "./modules/greeting"` — Tells Terraform the module code lives in the ./modules/greeting directory relative to the root module.
+- `source = "./modules/greeting"` Tells Terraform the module code lives in the ./modules/greeting directory relative to the root module.
 
-- `recipient = "Terraform Student"` — Sets the `recipient` input variable of the child module to the string "Terraform Student".
+- `recipient = "Terraform Student"` Sets the `recipient` input variable of the child module to the string "Terraform Student".
 
-- `salutation = "Welcome"` — Overrides the default `salutation` value; replaces "Hello" with "Welcome".
+- `salutation = "Welcome"` Overrides the default `salutation` value; replaces "Hello" with "Welcome".
 
-- `output "greeting_file_path" {` — Creates an output in the root module that will display the path of the file created by the child module.
+- `output "greeting_file_path" {` Creates an output in the root module that will display the path of the file created by the child module.
 
-- `value = module.my_greeting.file_path` — Uses the `module.MODULE_NAME.OUTPUT_NAME` syntax to reference the child module's output `file_path`.
+- `value = module.my_greeting.file_path` Uses the `module.MODULE_NAME.OUTPUT_NAME` syntax to reference the child module's output `file_path`.
 
 #### Step 5: Run the workflow
 
@@ -323,7 +323,7 @@ Now a short quiz to check understanding.
 
 ---
 
-### 5a.8: Mini-Quiz - Module Sources
+### 5a.8: Mini-Quiz: Module Sources
 
 1. True/False: When a module is sourced from a local path (e.g., `"./modules/network"`), you must run `terraform get` to download it before use.
 
@@ -454,7 +454,7 @@ module "app_west" {
 
 We will cover this in depth in Objective 5c.
 
-Deeper example — child declares provider requirement, parent supplies configurations:
+Deeper example: child declares provider requirement, parent supplies configurations:
 
 In the child module (`modules/app/terraform {}`):
 
@@ -509,7 +509,7 @@ module "replica_app" {
 
 ---
 
-### 5b.5: Hands-On Lab — Variable Scoping
+### 5b.5: Hands-On Lab: Variable Scoping
 
 Goal: Demonstrate that sibling modules cannot directly access each other's variables.
 
@@ -598,11 +598,11 @@ module "consumer" {
 
 3. Observe that the consumer module creates a file like `modules/consumer/<pet-name>.txt`.
 
-4. If you attempt to reference `module.producer.pet_name` inside the consumer module (without passing it as a variable), Terraform would error — variables are scoped per module.
+4. If you attempt to reference `module.producer.pet_name` inside the consumer module (without passing it as a variable), Terraform would throw an error because variables are scoped per module.
 
 ---
 
-### 5b.6: Mini-Quiz - Variable Scope
+### 5b.6: Mini-Quiz: Variable Scope
 
 1. True/False: A child module can directly access a sibling module's output values without the parent's intervention.
 
@@ -752,7 +752,7 @@ Why configuring providers inside child modules is problematic:
 
 ---
 
-### 5c.5: Hands-On Lab — Using a Module with Multiple Instances
+### 5c.5: Hands-On Lab: Using a Module with Multiple Instances
 
 We'll create a module that generates a custom-named file, then use it multiple times with `for_each`.
 
