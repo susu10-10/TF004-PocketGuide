@@ -18,8 +18,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup Terraform 1.12.x (004 exam baseline)
-        uses: hashicorp/setup-terraform@v3
+      - name: Setup Terraform 1.12.x 
+        uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "~1.12.0"
           terraform_wrapper: false
