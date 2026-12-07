@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 8](./08-Hcp-Terraform-1.md)
+
 # Terraform CLI Appendix
 
 This concise appendix contains useful `terraform` CLI commands, common flags, and CI examples you can paste into pipelines.

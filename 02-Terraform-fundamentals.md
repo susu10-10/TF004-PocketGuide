@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 1](./01-Infrastructure-as-Code-with-Terraform.md) | [Next, Objective 3: Core Terraform Workflow →](./03-Core-Terraform-workflow.md)
+
 # Objective 2: Terraform fundamentals
 
 This objective covers the fundamentals of Terraform providers, including how to declare, configure, and use multiple providers in a single configuration. Providers are the plugins that allow Terraform to interact with different platforms (AWS, Azure, GCP, etc.) and services. Understanding how providers work is essential for writing effective Terraform configurations and managing infrastructure across multiple clouds.

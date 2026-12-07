@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 4 (Part 2)](./04-Terraform-configuration-part-2.md) | [Next, Objective 6: Terraform State Management →](./06-Terraform-state-management.md)
+
 # Objective 5: Terraform Modules
 
 This objective covers how to use modules in Terraform, including how Terraform sources modules, variable scope within modules, using modules in configuration, and managing module versions. you will come to appreciate how modules enable reusability, abstraction, and organization in your Terraform configurations. By the end of this section, you should be able to confidently use modules to structure your infrastructure as code and understand how to manage their lifecycle effectively.

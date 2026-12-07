@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 2](./02-Terraform-fundamentals.md) | [Next, Objective 4 (Part 1): Terraform Configuration →](./04-Terraform-configuration-part-1.md)
+
 # Objective 3: Use the core Terraform workflow.
 
 >This is a very hands-on objective and one you will use daily. Following the offical guide's structure exactly:

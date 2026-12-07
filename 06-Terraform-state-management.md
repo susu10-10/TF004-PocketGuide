@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 5](./05-Terraform-modules.md) | [Next, Objective 7: Maintain Infrastructure with Terraform →](./07-Maintain-infrastructure-with-terraform.md)
+
 # Objective 6: Terraform State Management
 
 > This objective moves beyond writing code and into the operational reality of Terraform. State is the source of truth, the memory of your infrastructure. Mismanage it, and you will experience production outages that no amount of clever `HCL` can fix.
@@ -1025,5 +1027,5 @@ Which of the following statements about the state file are true? (Select **TWO**
 
 Look at you now, a Terraform state management expert! You've learned about the critical role of the state file, how to manage it with remote backends, detect and resolve drift, and even manipulate state directly when necessary. This knowledge is essential for working with Terraform in real-world scenarios, especially in team environments where collaboration and state integrity are paramount.
 
-Let's proceed to [**Objective 7: Maintain infrastructure with Terraform**](./07-Maintain-infrastructure-with-Terraform.md), where we'll cover how to import existing resources, manage secrets in state, and handle more complex state management scenarios.
+Let's proceed to [**Objective 7: Maintain infrastructure with Terraform**](./07-Maintain-infrastructure-with-terraform.md), where we'll cover how to import existing resources, manage secrets in state, and handle more complex state management scenarios.
 

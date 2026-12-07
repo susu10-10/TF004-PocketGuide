@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 7](./07-Maintain-infrastructure-with-terraform.md) | [Next: CLI Appendix →](./CLI-Appendix.md)
+
 # Objective 8: Use HCP Terraform
 
 We arrive at the final objective: **Objective 8: Use HCP Terraform**. This is where your Terraform skills are amplified by a platform that solves collaboration, governance, and operational challenges. HCP Terraform (formerly Terraform Cloud) is HashiCorp's SaaS for Terraform. Its features are directly tested on the Associate exam.
@@ -801,4 +803,4 @@ Thank you for letting me be your study guide throughout this entire course. I ho
 
 If you are still unclear on any objective, feel free to go back and review the sections, watch the videos, and try the hands-on labs again. The more you interact with the material, the more it will stick. And when you feel ready, you can take the official HashiCorp Terraform Certification exam to validate your knowledge and skills.
 
-> Congratulations again on completing Objective 8, and best of luck on your [certification journey!](./End.md)
+> Congratulations again on completing Objective 8, and best of luck on your certification journey! For quick command lookups, continue to the [CLI Appendix](./CLI-Appendix.md) or return to the [README](./README.md).

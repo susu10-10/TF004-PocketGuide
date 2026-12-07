@@ -1,3 +1,5 @@
+[← README](./README.md) | [Next, Objective 2: Terraform Fundamentals →](./02-Terraform-fundamentals.md)
+
 # Objective 1: Infrastructure as Code (IaC) with Terraform
 
 Understand the purpose of Terraform and the concept of Infrastructure as Code (IaC)
