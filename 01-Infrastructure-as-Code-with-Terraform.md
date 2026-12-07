@@ -2,7 +2,7 @@
 
 # Objective 1: Infrastructure as Code (IaC) with Terraform
 
-Before you touch a single Terraform command, you need to understand *why* teams stopped clicking buttons in cloud dashboards and started writing infrastructure as code. If you have never set up a cloud server, a network, or a database before, do not worry. We start from plain English and build up step by step.
+Before you touch a single Terraform command, you need to understand *why* teams stopped clicking buttons in cloud dashboards and started writing infrastructure as code. If you have never set up a cloud server, a network, or a database before, do not worry. We start from plain English and build up step by step (and whenever a cloud acronym like VPC, S3, or IAM pops up, you can also check the [Beginner Cloud Glossary](./Glossary.md) anytime).
 
 ## Learning Objectives
 
@@ -108,7 +108,7 @@ Think of opening a restaurant. One crew builds the restaurant itself: walls, plu
 
 - **Provisioning vs. configuration management (overlapping roles):** Terraform is primarily a **provisioning** tool that creates, updates, and retires infrastructure resources (networks, virtual machines, managed databases, DNS) through vendor APIs. Tools like Ansible, Chef, and Puppet focus primarily on configuring operating systems and installing software inside servers. In the real world, the two categories overlap: Ansible can also spin up cloud servers, and Terraform can pass startup scripts (like `cloud-init`) to servers. Most mature teams use them together rather than treating them as rivals.
 - **Mutable vs. immutable infrastructure (operational practices):**
-  - **Mutable practice:** You keep the same server running for months and edit it in place over SSH (installing patches, tweaking config files). Over time, servers slowly diverge into unique "snowflakes" that nobody dares to reboot.
+  - **Mutable practice:** You keep the same server running for months and edit it in place over SSH (Secure Shell, a remote command-line connection into a server) to install patches or tweak config files. Over time, servers slowly diverge into unique "snowflakes" that nobody dares to reboot.
   - **Immutable practice:** Whenever you need a change, you build a brand-new server image from code, deploy the replacement, and retire the old server.
   - **Where Terraform fits:** Terraform is **not** strictly immutable, and it does not force every change to destroy and rebuild. If a cloud API allows an in-place edit (like updating a resource tag), Terraform updates it in place (`~`). If a change cannot be done in place (like swapping a server's base operating system image), Terraform replaces the resource (`-/+` or `+/-`). Immutable infrastructure is a practice Terraform makes easy to adopt, not a rigid law.
 
@@ -264,7 +264,7 @@ Objective 1 questions rarely test obscure syntax. Instead, they test whether you
 1. **Multi-cloud vs. hybrid cloud vs. service-agnostic:**
    - AWS + Azure or AWS + GCP = **multi-cloud**.
    - On-premises VMware/data centre + AWS/Azure = **hybrid cloud**.
-   - Mixing cloud resources with SaaS tools like Datadog, Cloudflare, or GitHub in one workflow = **service-agnostic workflow**.
+   - Mixing cloud resources with SaaS (Software-as-a-Service) tools like Datadog, Cloudflare, or GitHub in one workflow = **service-agnostic workflow**.
 2. **The "portable code" distractor:** Terraform provides a **unified workflow** across providers, NOT portable resource blocks. Look out for wrong options claiming you can deploy `aws_instance` onto Azure unchanged.
 3. **Declarative vs. procedural wording:** HCL is **declarative** (you declare the end state). Any option calling HCL "procedural" or "imperative" is wrong.
 4. **Provisioning vs. configuration management:** Terraform focuses primarily on infrastructure provisioning while Ansible/Chef/Puppet focus on in-guest configuration, though they overlap and complement each other. Avoid distractors claiming they can never be used together.
@@ -672,8 +672,8 @@ Terraform can only manage public cloud providers like AWS, Azure, and Google Clo
 
 ---
 
-> **Before you move on:** You just went from clicking buttons in web consoles to writing declarative infrastructure and tossing around words like *idempotency* without flinching. That already puts you ahead of Monday-morning ClickOps!
->
-> **Quick score check:** If you scored **less than 70%** on the Objective 1 quiz (fewer than 18 out of 25), do not stress at all. Take a short breather, stretch your legs, and skim through the scenarios and local file lab one more time. Even I struggled to make all these concepts click on my first read, and that is completely normal. Give it a little time and practice, and suddenly it all starts making sense.
+You just went from clicking buttons in cloud dashboards to writing declarative code and dropping words like *idempotency* in conversation. ClickOps had a good run, but you are officially moving on.
+
+Hit under 70% on the quiz (fewer than 18 out of 25)? Totally fine. Step away for ten minutes, re-run `examples/01-iac-local-file/`, and give the scenarios one more skim. It took me two passes just to keep idempotency and immutability straight, and it clicks fast once you see it twice.
 
 Next up: [Objective 2: Terraform fundamentals](./02-Terraform-fundamentals.md)

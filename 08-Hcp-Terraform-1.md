@@ -168,7 +168,7 @@ Policy sets can be scoped **globally** (every workspace in the organization), to
 
 ### 8b.3: Run Tasks (Third-Party Integrations)
 
-**Run Tasks** let you hook external third-party tools (such as Snyk, Datadog, Infracost, Bridgecrew, or custom internal webhook services) directly into specific checkpoints of a workspace's run lifecycle!
+**Run Tasks** let you hook external third-party tools (such as Snyk, Datadog, Infracost, Bridgecrew, or custom internal webhook services, which receive automatic HTTP notifications during a run) directly into specific checkpoints of a workspace's run lifecycle!
 
 - **Four supported run stages:**
   1. **`pre-plan`** (inspects raw configuration before planning starts)
@@ -543,7 +543,7 @@ When a `cloud {}` block uses `tags` to associate a configuration with multiple w
 True or False: A Priority Variable Set in HCP Terraform takes precedence over a workspace-specific variable with the same name.
 
 #### Question O8-Q21 (`8a` | `command`)
-A CI/CD pipeline runs Terraform 1.12 CLI commands against an HCP Terraform organization at `app.terraform.io` without interactive browser login (`terraform login`). Which environment variable authenticates the Terraform CLI?
+A CI/CD pipeline runs Terraform CLI commands against an HCP Terraform organization at `app.terraform.io` without interactive browser login (`terraform login`). Which environment variable authenticates the Terraform CLI?
 - A. `TFE_TOKEN`
 - B. `TF_TOKEN_app_terraform_io`
 - C. `HCP_CLI_SECRET`
@@ -553,7 +553,7 @@ A CI/CD pipeline runs Terraform 1.12 CLI commands against an HCP Terraform organ
 An engineer runs `terraform plan -out=tfplan` locally against an HCP Terraform workspace configured for Remote execution mode and receives an error. Why did this command fail?
 - A. Saved plan files require `terraform init -upgrade` first.
 - B. HCP Terraform remote operations do not support saving local binary plan files (`-out`); plans are stored and applied remotely within HCP Terraform runs.
-- C. The `-out` flag was removed in Terraform 1.12.
+- C. The `-out` flag is no longer supported by the Terraform CLI.
 - D. Only VCS-driven workspaces support `terraform plan -out=tfplan`.
 
 #### Question O8-Q23 (`8b` | `scenario`)
@@ -711,10 +711,8 @@ Your organization has 40 workspaces running Terraform 1.11 in HCP Terraform and 
 
 ---
 
-> **Final checkpoint across all 8 objectives:** Look at what you just pulled off! You went all the way from writing your first 10-line `local_file` to mastering OIDC dynamic credentials, Priority Variable Sets, and OPA policy gates. If an HCP Terraform `hard-mandatory` Sentinel policy ever tries to block your celebratory coffee break, just tell it you already passed all eight objectives!
->
-> **Scored under 70% on this Objective 8 quiz?** Don't worry for a second! HCP Terraform has a lot of similar-sounding names (`Run Tasks` vs `Run Triggers`, `TF_TOKEN_app_terraform_io` vs `TFE_TOKEN`, `soft-mandatory` vs `advisory`, and CLI vs HCP workspaces). Even on my own first pass through the Cloud docs, I kept mixing up Run Triggers and Run Tasks until I wrote them side by side. Take a breather, skim the [Exam Cheat Sheet](./09-Terraform-Exam-Cheat-Sheet.md), and revisit Objective 8 once more before trying the 40 mixed scenarios.
->
-> Thank you for letting this guide walk beside you through the entire Terraform Associate (004) curriculum. Now put everything together with your final exam-prep toolkit below!
+That is all eight objectives in the bag. From a 10-line local text file all the way to OIDC dynamic credentials and OPA policy checks, you stuck with it. (If a `hard-mandatory` Sentinel rule ever tries to block your celebratory coffee break today, tell it I approved a soft override.)
+
+If Objective 8 landed under 70%, do not stress about it: HCP Terraform loves giving completely different features nearly identical names (`Run Tasks` vs `Run Triggers`, `TF_TOKEN_app_terraform_io` vs `TFE_TOKEN`, CLI vs HCP workspaces). I literally had to write them side by side on a sticky note before they stopped blurring together. Grab a breather, glance through the [Exam Cheat Sheet](./09-Terraform-Exam-Cheat-Sheet.md), and whenever you are ready, put everything to the test in the 40-question practice exam below.
 
 Next up: [Exam Cheat Sheet](./09-Terraform-Exam-Cheat-Sheet.md) | [40 Mixed Scenario Practice](./10-Terraform-Scenario-Based-Practice.md) | [Troubleshooting Guide](./11-Terraform-Troubleshooting-Guide.md) | [Hands-On Labs Workbook](./12-Terraform-Hands-On-Labs.md) | [CLI Appendix](./CLI-Appendix.md)

@@ -1,4 +1,4 @@
-[← README](./README.md) | [← Previous: Objective 4 (Part 2)](./04-Terraform-configuration-part-2.md) | [Next, Objective 6: Terraform State Management →](./06-Terraform-state-management.md)
+[← README](./README.md) | [← Previous: Objective 4 (Part 2)](./04-Terraform-configuration-part-2.md) | [Next: Objective 6: Terraform State Management →](./06-Terraform-state-management.md)
 
 # Objective 5: Terraform modules
 
@@ -793,10 +793,8 @@ Your root module defines a default `provider "aws"` for `us-east-1` and an alias
 
 ---
 
-> **Checkpoint before you move on:** Why did the Terraform module go to therapy? It had too many unresolved dependencies and refused to open up without an `output` block! 
+*Why did the child module go to therapy? Too many unresolved dependencies, and it refused to open up without an `output` block.*
 
->You now have the full modular mindset: source cleanly, keep namespaces isolated, pass providers from the root, and never trust an unpinned module version.
->
-> **Scored under 70% on this Objective 5 quiz?** Take a quick five-minute breather, shake off the `module.X.Y` syntax, and run the three small local labs (`05a`, `05b`, `05c`) once more. On my first pass, provider inheritance vs the `providers` map and remembering that `.terraform.lock.hcl` ignores modules tripped me up too, and watching one `for_each` module actually create three files made the whole mental model click.
+Module scope and the `providers` map feel a little strange until you watch them run. If you landed below 70% on the quiz, skip re-reading ten pages right away: take five minutes off, run `examples/05c-module-for-each/`, and watch one module block spin up three files. Seeing it happen locally usually flips the switch.
 
 Next up: [Objective 6: Terraform State Management](./06-Terraform-state-management.md)

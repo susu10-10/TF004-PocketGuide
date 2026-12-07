@@ -1,4 +1,4 @@
-[← README](./README.md) | [← Previous: Objective 6](./06-Terraform-state-management.md) | [Next, Objective 8: HCP Terraform →](./08-Hcp-Terraform-1.md)
+[← README](./README.md) | [← Previous: Objective 6](./06-Terraform-state-management.md) | [Next: Objective 8: HCP Terraform →](./08-Hcp-Terraform-1.md)
 
 # Objective 7: Maintain infrastructure with Terraform
 
@@ -449,9 +449,9 @@ Which TWO environment variables control Terraform's built-in diagnostic logging?
 True or False: `terraform state show` can display the recorded attributes of a `data` source if it is present in the state file.
 
 #### Question O7-Q10 (`7a` | `single`)
-You need to bring twelve existing S3 buckets under management into a single `for_each`-based resource in Terraform 1.12. What is the cleanest declarative approach?
+You need to bring twelve existing S3 buckets under management into a single `for_each`-based resource. What is the cleanest declarative approach?
 - A. Run the `terraform import` CLI command twelve separate times.
-- B. Use one `import` block with `for_each` (Terraform 1.7+) targeting `to = aws_s3_bucket.buckets[each.key]`.
+- B. Use one `import` block with `for_each` targeting `to = aws_s3_bucket.buckets[each.key]`.
 - C. Open `terraform.tfstate` in a text editor and paste the twelve bucket names in manually.
 - D. Run `terraform state merge`.
 
@@ -479,7 +479,7 @@ Which TWO statements accurately describe limitations of Terraform's `import` blo
 True or False: `terraform show -json` produces a documented, versioned JSON output format explicitly intended for integration with external tooling.
 
 #### Question O7-Q16 (`7a` | `compare`)
-How does the `terraform import` CLI command compare to an `import` block in Terraform 1.12?
+How does the `terraform import` CLI command compare to an `import` block?
 - A. `terraform import` was removed in Terraform 1.5 and can no longer be executed.
 - B. `terraform import` is still supported and mutates state immediately without a plan step, whereas `import` blocks are declarative, previewed in `plan`, and support `-generate-config-out`.
 - C. `terraform import` automatically generates `.tf` files, whereas `import` blocks cannot generate configuration.
@@ -598,8 +598,8 @@ You run `export TF_LOG_PATH=./debug.log` and execute `terraform plan`, yet `./de
 
 ---
 
-> **Checkpoint before you move on:** You just unlocked Terraform's day-two superpower kit: adopting mysterious legacy infrastructure without breaking it, X-raying state safely from the CLI, and turning on `TF_LOG=TRACE` (and remembering to turn it *off* before your log file fills up your hard drive and leaks your API key!). Only **one** objective stands between you and the finish line.
->
-> **Scored under 70% on this Objective 7 quiz?** Don't let `show -json` vs `TF_LOG=JSON` or `import` block vs `terraform import` rattle you! Those look-alike details trip up experienced engineers all the time, and even I had to check the docs twice to keep `TF_LOG_CORE` vs `TF_LOG_PROVIDER` straight on my first pass. Take a quick breather, run [`examples/07a-import-block/`](./examples/07a-import-block/) and [`examples/07c-verbose-logging/`](./examples/07c-verbose-logging/) once more, and watch it all click before tackling Objective 8.
+One chapter left! You can now adopt mystery legacy resources with `import` blocks, inspect state without sweating, and turn on `TF_LOG=TRACE` (just remember to `unset` it before your laptop fan takes flight and your API key lands in a 400 MB log file).
+
+Missed 70% on the quiz? Look-alike details (`show -json` vs `TF_LOG=JSON`, `TF_LOG_CORE` vs `TF_LOG_PROVIDER`) tripped me up twice too. Take a quick break, re-run [`examples/07a-import-block/`](./examples/07a-import-block/) and [`examples/07c-verbose-logging/`](./examples/07c-verbose-logging/) once, then finish strong in Objective 8.
 
 Next up: [Objective 8: HCP Terraform](./08-Hcp-Terraform-1.md)

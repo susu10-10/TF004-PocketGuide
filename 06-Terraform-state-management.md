@@ -1,4 +1,4 @@
-[← README](./README.md) | [← Previous: Objective 5](./05-Terraform-modules.md) | [Next, Objective 7: Maintain Infrastructure with Terraform →](./07-Maintain-infrastructure-with-terraform.md)
+[← README](./README.md) | [← Previous: Objective 5](./05-Terraform-modules.md) | [Next: Objective 7: Maintain Infrastructure with Terraform →](./07-Maintain-infrastructure-with-terraform.md)
 
 # Objective 6: Terraform state management
 
@@ -696,7 +696,7 @@ A Terraform configuration declares both a `cloud {}` block and a `backend "s3" {
 True or False: State locking only blocks concurrent `terraform apply` runs, so multiple engineers can run `terraform plan` (with default flags) simultaneously against a locking backend without encountering lock errors.
 
 #### Question O6-Q19 (`6d` | `single`)
-You rename `resource "aws_instance" "old_name"` to `resource "aws_instance" "new_name"` in configuration and want Terraform to update state without recreating the running instance. Which approach is declarative and recommended in Terraform 1.12?
+You rename `resource "aws_instance" "old_name"` to `resource "aws_instance" "new_name"` in configuration and want Terraform to update state without recreating the running instance. Which approach is declarative and recommended?
 - A. Run `terraform state mv aws_instance.old_name aws_instance.new_name`.
 - B. Add a `moved { from = aws_instance.old_name; to = aws_instance.new_name }` block to configuration.
 - C. Edit `terraform.tfstate` manually in a text editor.
@@ -752,14 +752,14 @@ How does `terraform init -reconfigure` differ from `terraform init -migrate-stat
 - D. Both flags behave identically.
 
 #### Question O6-Q27 (`6d` | `code`)
-You are handing off an S3 bucket (`aws_s3_bucket.shared`) to another team's Terraform repository. You remove the `resource` block from your `.tf` files and want Terraform 1.12 to drop the bucket from your state declaratively during `apply` **without** deleting the bucket in AWS. Which block should you add?
+You are handing off an S3 bucket (`aws_s3_bucket.shared`) to another team's Terraform repository. You remove the `resource` block from your `.tf` files and want Terraform to drop the bucket from your state declaratively during `apply` **without** deleting the bucket in AWS. Which block should you add?
 - A. `moved { from = aws_s3_bucket.shared; to = null }`
 - B. `removed { from = aws_s3_bucket.shared; lifecycle { destroy = false } }`
 - C. `removed { from = aws_s3_bucket.shared; lifecycle { prevent_destroy = true } }`
 - D. `import { from = aws_s3_bucket.shared; destroy = false }`
 
 #### Question O6-Q28 (`6d` | `true-false`)
-True or False: In a Terraform 1.7+ `removed` block, if you set `lifecycle { destroy = true }` (or omit `destroy = false`), Terraform destroys the real-world resource in addition to removing it from state.
+True or False: In a `removed` block, if you set `lifecycle { destroy = true }` (or omit `destroy = false`), Terraform destroys the real-world resource in addition to removing it from state.
 
 #### Question O6-Q29 (`6d` | `troubleshoot`)
 Before uploading a local state file via `terraform state push`, which two metadata fields does Terraform inspect by default to protect you from accidentally overwriting newer or unrelated remote state?
@@ -921,8 +921,8 @@ True or False: After running `terraform apply` for the very first time in a bran
 
 ---
 
-> **Checkpoint before you move on:** You just survived the most nerve-wracking chapter in Terraform operations! From here on out, whenever someone whispers *"maybe I'll just open `terraform.tfstate` in Notepad and tweak one line,"* you officially have permission to gently confiscate their keyboard and hand them a `moved` block instead.
->
-> **Scored under 70% on this Objective 6 quiz?** Totally normal! State management packs a ton of subtle distinctions (`-migrate-state` vs `-reconfigure`, `plan` locking by default, `use_lockfile` vs deprecated `dynamodb_table`, and `removed { destroy = false }`). Even on my first run through Terraform state docs, I kept mixing up `-refresh-only` with `state rm` until I actually broke and fixed files locally. Take a breather, replay [`examples/06d-drift-moved-removed/`](./examples/06d-drift-moved-removed/) once more, and watch how cleanly the rules lock into place.
+**Official perk unlocked:** Next time someone whispers *"I'll just open `terraform.tfstate` in Notepad and tweak one line,"* you have full permission to slide their keyboard out of reach and hand them a `moved` block instead.
+
+State packs a lot of subtle edge cases (`-migrate-state` vs `-reconfigure`, `use_lockfile`, `removed { destroy = false }`). If you scored below 70%, take a breather and break and fix `examples/06d-drift-moved-removed/` on your laptop. I kept mixing up `-refresh-only` and `state rm` until I actually ran both against local files.
 
 Next up: [Objective 7: Maintain infrastructure with Terraform](./07-Maintain-infrastructure-with-terraform.md)
