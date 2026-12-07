@@ -30,7 +30,7 @@ All you need is your own computer, the `terraform` CLI installed, and a bit of s
 
 | Audience | What you will get | Recommended path |
 |---|---|---|
-| **Beginners** | Learn Infrastructure as Code (IaC) and Terraform from scratch. No prior cloud, networking, or programming background is assumed, and you can run every core lab on your laptop for free. | Read Objectives **1 to 8** in order. Run each local lab in [examples/](./examples/README.md) as you go, and take the chapter quiz before moving on. |
+| **Beginners** | Learn Infrastructure as Code (IaC) and Terraform from scratch. No prior cloud, networking, or programming background is assumed, and you can run every core lab on your laptop for free. | Read Objectives **1 to 8** in order (keep the [Beginner Cloud Glossary](./Glossary.md) handy if cloud terms like VPC, S3, or IAM are new). Run each local lab in [examples/](./examples/README.md) as you go, and take the chapter quiz before moving on. |
 | **Practitioners** | Look up a concept, CLI flag, state command, or comparison in under a minute with current Terraform 1.12 syntax and clear deprecation warnings. | Jump straight to the relevant chapter via the Table of Contents below or open the [CLI Appendix](./CLI-Appendix.md). |
 | **004 Exam Candidates** | Match scenarios to the exact 004 sub-objectives (`1a` to `8d`), rule out distractors with clear reasons, and revise fast. | Focus on the 004 emphasis areas (`4f` dependencies/lifecycle, `4g` custom conditions, `4h` ephemeral values/write-only args/Vault, `6b` S3 `use_lockfile`, `8c` projects/variable sets), review every **"How HashiCorp Can Test This"** section, and drill the chapter quizzes. |
 
@@ -54,6 +54,7 @@ All you need is your own computer, the `terraform` CLI installed, and a bit of s
 | **Troubleshooting** | Symptom-to-Fix Diagnostic Index | Common CLI & HCP errors | [11-Terraform-Troubleshooting-Guide.md](./11-Terraform-Troubleshooting-Guide.md) |
 | **Workbook** | Hands-On Labs Workbook | Index over 25 `examples/` labs | [12-Terraform-Hands-On-Labs.md](./12-Terraform-Hands-On-Labs.md) |
 | **Appendix** | Terraform CLI Quick Reference | Commands & CI patterns | [CLI-Appendix.md](./CLI-Appendix.md) |
+| **Glossary** | Beginner Cloud & Infrastructure Glossary | Plain-English cloud & DevOps terms | [Glossary.md](./Glossary.md) |
 | **Labs** | Local Hands-On Examples | Runnable `examples/` guide | [examples/README.md](./examples/README.md) |
 
 
@@ -110,7 +111,7 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 - **Original practice material:** Every quiz in this guide consists of **original certification-style practice questions** written from the public Terraform documentation. They are not official HashiCorp exam questions and do not reproduce real exam content.
 - **Exam strategy disclaimer:** Each chapter's **"How HashiCorp Can Test This"** section reflects general study strategy, terminology contrasts, and common practitioner mistakes, not knowledge of undisclosed exam questions.
 - **Hidden answers:** Answers live inside collapsible `<details>` (`Show answers`) blocks at the end of each quiz so you can test yourself before checking explanations.
-- **Verified question counts (updated as each 2.0 chapter upgrade completes):**
+- **Verified question counts (TF004 Pocket Guide 2.0 complete):**
 
 | Objective | Chapter Quiz Target | Status |
 |---|---:|---|
@@ -123,6 +124,7 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 | Obj 7: Maintain infrastructure with Terraform | ≥ 15 | 18 verified (`O7-Q01` to `O7-Q18`) + 9 mini-quiz |
 | Obj 8: HCP Terraform | ≥ 20 | 25 verified (`O8-Q01` to `O8-Q25`) + 12 mini-quiz |
 | Mixed cross-objective scenarios | 40 | 40 verified (`MIX-Q01` to `MIX-Q40`) |
+| **Total** | **≥ 240** | **252 main verified (212 chapter + 40 mixed) + 102 mini-quiz = 354 total** |
 
 
 

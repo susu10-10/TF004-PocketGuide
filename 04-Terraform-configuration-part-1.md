@@ -823,8 +823,6 @@ Which four methods are valid ways to supply a value to an input variable? (**Sel
 
 ---
 
-> **Halfway through Objective 4!** If Terraform configuration were a skyscraper, Part 1 was pouring the concrete foundation and wiring the plumbing. Part 2 is where we add the express elevators, safety checks, and secret vaults.
->
-> **Quick score check:** If you scored **below 70%** on the Part 1 quiz (fewer than 11 out of 15), take a short breather and revisit the variable precedence ladder and `list` vs. `set` vs. `object` rules before jumping into Part 2. Type constraints tripped me up plenty of times on my first read, and running the four small labs in `examples/04a-*` to `04d-*` makes them stick fast.
+Halftime! If `list`, `set`, `map`, `object`, and `tuple` currently feel like ordering lunch in five different languages, pause right here for a few minutes. Scored under 70% on Part 1 (fewer than 11 out of 15)? Revisit the variable precedence ladder and run `examples/04a-*` to `04d-*` once more before diving into Part 2; type constraints tripped me up plenty of times until I saw them fail in the terminal.
 
 Next up: [Objective 4 (Part 2): Expressions, dependencies, conditions, and sensitive data](./04-Terraform-configuration-part-2.md)

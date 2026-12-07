@@ -1,4 +1,4 @@
-[← README](./README.md) | [← Previous: Objective 4 (Part 1)](./04-Terraform-configuration-part-1.md) | [Next, Objective 5: Terraform Modules →](./05-Terraform-modules.md)
+[← README](./README.md) | [← Previous: Objective 4 (Part 1)](./04-Terraform-configuration-part-1.md) | [Next: Objective 5: Terraform Modules →](./05-Terraform-modules.md)
 
 # Objective 4 (Part 2): Terraform configuration (Dynamic expressions, Dependencies, Conditions, and Sensitive data)
 
@@ -398,13 +398,13 @@ Let's unpack each of the four core `lifecycle` rules (note that `precondition` a
 
 1. **`create_before_destroy` (`bool`, default `false`):**
    - **What it does:** Flips the replacement order so Terraform creates the replacement resource **first**, and only destroys the old one after the new one succeeds.
-   - **Real-world scenario:** Replacing a launch template, TLS certificate, or web server behind a load balancer without causing an outage.
+   - **Real-world scenario:** Replacing a launch template, TLS certificate (HTTPS encryption certificate), or web server behind a load balancer (a traffic distributor across healthy servers) without causing an outage.
    - **Important trade-off:** Two instances exist briefly at the same time (small temporary cost), and it fails if the resource enforces a globally or locally unique fixed name (for example, an S3 bucket with a hardcoded `bucket = "my-fixed-name"` or a `local_file` writing to the exact same path). Use `name_prefix` or generated names when enabling `create_before_destroy`.
    - **Propagation nuance:** If Resource A has `create_before_destroy = true`, Terraform automatically propagates that behaviour to resources that Resource A depends on, preventing an impossible ordering loop.
 
 2. **`prevent_destroy` (`bool`, default `false`):**
    - **What it does:** Acts as a big red safety lock. If any plan (including `terraform destroy` or a forced replacement) would destroy this resource, Terraform aborts with an error.
-   - **Real-world scenario:** Protecting a production RDS database, KMS key, or state bucket from an accidental keystroke.
+   - **Real-world scenario:** Protecting a production RDS (managed SQL) database, KMS (Key Management Service) encryption key, or state bucket from an accidental keystroke.
    - **Important caveat:** `prevent_destroy` only lives in your `.tf` configuration! If someone deletes the entire `resource` block from the `.tf` file, the safety lock disappears with it, and Terraform will plan to destroy the resource.
 
 3. **`ignore_changes` (list of attributes or keyword `all`):**
@@ -828,7 +828,7 @@ You can also use `ephemeral "vault_aws_access_credentials"` to configure `provid
 
 Even when using ephemeral values and Vault, always apply defence in depth:
 
-- **Encrypt state at rest and lock down access:** Use a remote backend with encryption and strict IAM/RBAC, such as **HCP Terraform** (encrypted at rest and in transit by default), **AWS S3 with SSE-KMS and native `use_lockfile = true`** state locking (remember: `dynamodb_table` is deprecated in Terraform 1.12!), **Azure Blob Storage**, or **GCS**. Enable bucket versioning for recovery.
+- **Encrypt state at rest and lock down access:** Use a remote backend with encryption and strict IAM/RBAC (cloud identity permissions and role-based access control), such as **HCP Terraform** (encrypted at rest and in transit by default), **AWS S3 with SSE-KMS (server-side encryption using a KMS key) and native `use_lockfile = true`** state locking (remember: `dynamodb_table` is deprecated in Terraform 1.12!), **Azure Blob Storage**, or **GCS**. Enable bucket versioning for recovery.
 - **Never commit secrets or secret `.tfvars` files to Git:** Add `*.tfvars` (for secret files) and `*.tfstate*` to `.gitignore`. Inject secrets via CI secret managers, `TF_VAR_*` environment variables, HCP Terraform sensitive workspace variables, or Vault.
 - **Prefer ephemeral + write-only + Vault dynamic secrets:** Eliminate static credentials and keep secret values out of state files whenever your providers support it.
 - **Avoid leaking secrets in logs or CLI:** Be cautious with `TF_LOG=TRACE` (debug logs can dump provider API payloads containing secrets!) and remember that `terraform output -json` prints sensitive outputs in plain text.
@@ -991,10 +991,10 @@ Which TWO statements accurately describe `sensitive = true` on an input variable
 True or False: The `replace_triggered_by` lifecycle argument can reference managed resources, data sources, or specific resource attributes.
 
 #### Question O4-Q26 (`4f` | `single`)
-You need Terraform to wait 30 seconds after creating an `aws_instance` before creating a dependent `aws_route53_record` to accommodate an API propagation delay. Which approach is the standard Terraform pattern?
+You need Terraform to wait 30 seconds after creating a server resource before creating a dependent DNS record to accommodate an API propagation delay. Which approach is the standard Terraform pattern?
 - A. Use `depends_on` with a `time_sleep` resource from the `hashicorp/time` provider.
-- B. Add `sleep 30` inside the instance's `user_data` script.
-- C. Set `create_before_destroy = true` on `aws_route53_record`.
+- B. Add `sleep 30` inside the server's startup script.
+- C. Set `create_before_destroy = true` on the DNS record.
 - D. Rely on Terraform Core to automatically pause 30 seconds between all resource creations.
 
 #### Question O4-Q27 (`4e` | `single`)
@@ -1070,7 +1070,7 @@ You configure an `aws_db_instance` resource using the write-only `password_wo` a
 - D. Delete `terraform.tfstate` so Terraform regenerates the password from scratch.
 
 #### Question O4-Q39 (`4h` | `multi(2)`)
-In Terraform 1.12, in which TWO contexts is referencing an `ephemeral = true` input variable valid? (Select TWO)
+In which TWO contexts is referencing an `ephemeral = true` input variable valid? (Select TWO)
 - A. A write-only argument (`*_wo`) on a managed resource
 - B. A standard persistent resource argument such as `local_file.content`
 - C. A `provider` configuration block
@@ -1205,8 +1205,6 @@ In Terraform 1.12, in which TWO contexts is referencing an `ephemeral = true` in
 
 ---
 
-> **Checkpoint before you move on:** You just conquered **Objective 4**, the largest and densest objective in the entire Terraform Associate (004) blueprint! If your brain feels like it has three nested `for` expressions running inside a `lifecycle` block while trying to remember whether a secret is `sensitive` or `ephemeral`, take a victory lap anyway because you earned it. (And speaking of nesting, wait until you meet modules next: *"Do you love me, parent module?" asks the child. The parent replies, "I reference you deeply, just please do not create a circular dependency!"*)
->
-> **Scored under 70% on this Part 2 quiz?** Seriously, do not sweat it. Objective 4 Part 2 is where almost everyone hits their biggest wall on the first pass. Even I had to run `terraform console` and re-read `ephemeral` vs `sensitive` and `postcondition` vs `check` multiple times before the pieces finally snapped together. Step away for a breather, grab a coffee or stretch your legs, and replay the four local labs (`04e` to `04h`) once more. Watching Terraform actually open an ephemeral resource and block a bad filename makes these rules stick for good.
+> You just cleared the boss level of the 004 exam. Ephemeral secrets vanish faster than free donuts in an office breakroom, and now you actually know why they never touch `terraform.tfstate`. If Part 2 knocked you under 70%, welcome to the club: this is the chapter where almost everyone stalls on pass one (I spent an afternoon inside `terraform console` before `postcondition` vs `check` and `ephemeral` vs `sensitive` finally stuck). Step away, grab a real break, and replay `04e` through `04h` with fresh eyes before tackling modules.
 
 Next up: [Objective 5: Terraform Modules](./05-Terraform-modules.md)

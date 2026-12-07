@@ -51,4 +51,10 @@ Each example in the guide carries one of these labels:
 
 ## Directory Layout
 
-Runnable example directories are added alongside each upgraded objective chapter (`01-*` through `07-*`). Cloud-only and HCP Terraform walkthroughs remain inline in their respective chapters with provider, authentication, cost, and cleanup notes.
+This directory contains **25 runnable local-first example directories** (`01-iac-local-file/` through `07c-verbose-logging/`) covering Objectives 1 through 7. Cloud-only and HCP Terraform walkthroughs remain inline in their respective chapters (including Objective 8) with provider, authentication, cost, and cleanup notes.
+
+For the full progressive index with prerequisites, exact commands, expected output, verification checks, and cleanup instructions for every lab, open the [Terraform Hands-On Labs Workbook](../12-Terraform-Hands-On-Labs.md).
+
+---
+
+Next up: [Terraform Hands-On Labs Workbook](../12-Terraform-Hands-On-Labs.md) | [Objective 1: Infrastructure as Code with Terraform](../01-Infrastructure-as-Code-with-Terraform.md)

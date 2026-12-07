@@ -33,8 +33,8 @@ When you write:
 
 ```hcl
 resource "aws_instance" "web" {
-  ami           = "ami-0123456789abcdef0"
-  instance_type = "t3.micro"
+  ami           = "ami-0123456789abcdef0" # Amazon Machine Image (OS template)
+  instance_type = "t3.micro"              # Virtual server size
 }
 ```
 
@@ -401,7 +401,7 @@ resource "aws_instance" "example" {
 
 ### 2c.3: Multi-Account Aliasing and Passing Providers to Modules
 
-**Scenario:** Your security team separates logging into two AWS accounts: Account A (`us-east-1`) for application logs and Account B (`us-west-2`) for disaster-recovery archives. Using provider aliases keeps credentials separate, and passing an alias into a child module via the plural `providers` map lets you reuse the exact same module in either account.
+**Scenario:** Your security team separates logging into two AWS accounts: Account A (`us-east-1`) for application logs and Account B (`us-west-2`) for disaster-recovery archives in Amazon S3 (AWS's cloud object/file storage service), plus a shared VPC (Virtual Private Cloud, your private cloud network). Using provider aliases keeps credentials separate, and passing an alias into a child module via the plural `providers` map lets you reuse the exact same module in either account.
 
 **Cloud pattern** (`🧪 syntax-only`: requires AWS provider with two profiles `account-a-profile` and `account-b-profile` in `~/.aws/credentials`, nominal S3 storage cost, clean up via `terraform destroy`):
 
@@ -781,7 +781,7 @@ What is the main reason you should never manually edit `terraform.tfstate`?
 *Source: [Purpose of Terraform State (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/purpose)*
 
 **O2-Q06** `[multi(3)]`
-Which three remote backends support shared state locking for team workflows in Terraform 1.12? (**Select THREE**)
+Which three remote backends support shared state locking for team workflows? (**Select THREE**)
 - A. `local`
 - B. `s3` (with `use_lockfile = true`)
 - C. `gcs`
@@ -1145,8 +1145,8 @@ Why does Terraform cache managed resource attributes inside the state file? (**S
 
 ---
 
-> **State, huh?** If `~>` version math, provider aliases, and `terraform.tfstate` made your brain work a little overtime, welcome to the club. The first time I opened a state file, it looked like a wall of angry JSON guarding secrets I was terrified to break. Now you know how Core, plugins, lock files, and state fit together, and that is a huge leap.
->
-> **Quick score check:** Objective 2 packs more moving parts than Objective 1. If you scored **below 70%** on the quiz (fewer than 18 out of 25), take a real breather, grab some water, and walk through the lock-file and state-autopsy labs one more time. Even on my first pass I had to circle back on state locking and version constraints before they clicked. With a little repetition, it will click for you too.
+*Confession time: the first week I opened `terraform.tfstate`, I closed it three seconds later like I had accidentally walked into someone else's closet.*
+
+Between `~>` version math, provider aliases, and state locking, Objective 2 throws a lot of new pieces on the table at once. If the quiz came in under 70% (fewer than 18 out of 25), close the tab for a bit, grab a drink, and poke through `examples/02-state-autopsy/` tomorrow. Repetition beats cramming every single time.
 
 Next up: [Objective 3: Core Terraform workflow](./03-Core-Terraform-workflow.md)

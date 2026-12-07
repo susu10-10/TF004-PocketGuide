@@ -1,4 +1,4 @@
-[← README](./README.md) | [← Previous: Objective 8](./08-Hcp-Terraform-1.md) | [Exam Cheat Sheet →](./09-Terraform-Exam-Cheat-Sheet.md)
+[← README](./README.md) | [← Previous: Hands-On Labs Workbook](./12-Terraform-Hands-On-Labs.md) | [Exam Cheat Sheet →](./09-Terraform-Exam-Cheat-Sheet.md)
 
 # Terraform CLI Appendix (v1.12 Baseline)
 
@@ -139,3 +139,7 @@ export TF_TOKEN_app_terraform_io="..."   # CI/CD CLI token (Terraform 1.2+; NOT 
 | `terraform taint` / `untaint` | `terraform apply -replace="<ADDRESS>"` |
 | `terraform state mv` (routine refactors) | Declarative `moved {}` block (1.1+) |
 | `terraform state rm` (routine hand-offs) | Declarative `removed { lifecycle { destroy = false } }` block (1.7+) |
+
+---
+
+Next up: [Return to README](./README.md) | [Exam Cheat Sheet](./09-Terraform-Exam-Cheat-Sheet.md) | [40 Mixed Scenario Practice](./10-Terraform-Scenario-Based-Practice.md)

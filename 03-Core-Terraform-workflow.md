@@ -446,7 +446,7 @@ Which two symbols can appear in `terraform plan` output? (**Select TWO**)
 
 ### 3e.3: What Happens When `apply` Fails Halfway?
 
-**Scenario:** Your configuration defines a network, a security group, and a database. You run `terraform apply`. Terraform creates the network and security group, then crashes on the database because your AWS account hit a database quota limit.
+**Scenario:** Your configuration defines a network, a security group (a virtual cloud firewall), and a database. You run `terraform apply`. Terraform creates the network and security group, then crashes on the database because your AWS account hit a database quota limit.
 
 Beginners often assume Terraform has a magic "Undo" button that rolls everything back like a bank transfer. **Terraform never rolls back automatically.** Instead:
 
@@ -799,7 +799,7 @@ What is the default maximum number of concurrent resource operations during `ter
 *Source: [Command: validate (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/validate)*
 
 **O3-Q17** `[single | command]`
-An AWS EC2 instance (`aws_instance.web`) is in a degraded state, and you need Terraform to destroy and recreate it on the next apply even though its configuration has not changed. Which command is recommended in Terraform 1.12?
+An AWS EC2 instance (`aws_instance.web`) is in a degraded state, and you need Terraform to destroy and recreate it on the next apply even though its configuration has not changed. Which command is recommended?
 - A. `terraform apply -replace=aws_instance.web`
 - B. `terraform plan -destroy-target=aws_instance.web`
 - C. `terraform taint aws_instance.web`
@@ -1052,8 +1052,10 @@ An engineer runs `terraform fmt -diff` (with no other flags) on an unformatted `
 
 ---
 
-> **Take a bow!** Seven sub-objectives, a whole toolkit of CLI commands, and a 25-question quiz later, you now know the daily rhythm of Terraform inside out. Better yet, `terraform fmt` has officially saved you from ever arguing about two spaces versus four spaces in a pull request again.
->
-> **Quick score check:** This was the heaviest hands-on chapter so far, with lots of flags that look dangerously alike (`plan -refresh-only` vs. `apply -refresh-only`, `fmt -diff` vs. `fmt -check`). If you scored **less than 70%** on the quiz (fewer than 18 out of 25), take a proper break, come back with fresh eyes, and run through `examples/03-core-workflow/` and the comparison tables one more time. I mixed up these exact flags on my first run through the docs too. Once your fingers type `init`, `validate`, `plan`, and `apply` a few times, the whole workflow becomes second nature.
+**Known side effects of finishing Objective 3:**
+- You start mentally running `terraform plan` before rearranging furniture.
+- You never argue about two spaces versus four spaces in a pull request again (`terraform fmt` settles it in half a second).
+
+Landed under 70% on the quiz (fewer than 18 out of 25)? Look-alike flags (`plan -refresh-only` vs `apply -refresh-only`, `fmt -diff` vs `fmt -check`) trip almost everyone up at first, including me. Take a break, type through `examples/03-core-workflow/` one more time, and move on once the rhythm feels natural.
 
 Next up: [Objective 4 (Part 1): Terraform configuration](./04-Terraform-configuration-part-1.md)
