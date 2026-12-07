@@ -1,39 +1,36 @@
-[← README](./README.md) | [← Previous: Objective 3](./03-Core-Terraform-workflow.md) | [Next, Objective 4 (Part 2): Terraform Configuration →](./04-Terraform-configuration-part-2.md)
+[← README](./README.md) | [← Previous: Objective 3](./03-Core-Terraform-workflow.md) | [Next: Objective 4 (Part 2): Terraform configuration →](./04-Terraform-configuration-part-2.md)
 
-# Objective 4: Terraform configuration
+# Objective 4 (Part 1): Terraform configuration
 
-**Objective 4** is the largest and most detailed section. It covers the entire Terraform configuration language: resources, data sources, variables, outputs, expressions, functions, dependencies, conditions, and sensitive data management. This is where you learn to write Terraform code.
+Objective 4 is the biggest and richest part of the Terraform Associate (004) exam. This is where you stop talking *about* Terraform and start actually *writing* Terraform code: resources, data sources, references, variables, outputs, complex types, expressions, dependencies, custom conditions, and secrets management.
 
-> Core mental model: Terraform does not run top to bottom like a script. It builds a dependency graph from references, validates inputs and types, then plans the smallest set of changes needed to make real infrastructure match the desired configuration.
+Keep one mental model in mind as you read: **Terraform does not run top to bottom like a shell script.** It reads every `.tf` file in your folder together, builds a dependency graph from your references, validates your inputs and types, and then plans the smallest set of changes needed to bring reality in line with your code.
 
-> Given the volume, we will break this into two parts to ensure depth without overload.
+Because Objective 4 is a lot to absorb in one sitting, we split it into two halves:
 
-## Objective 4 Part 1: 
+- **Part 1 (this chapter):** The foundation blocks (`4a` to `4d`).
+- **Part 2 ([04-Terraform-configuration-part-2.md](./04-Terraform-configuration-part-2.md)):** Expressions, functions, `count`/`for_each`/`dynamic`, dependencies & lifecycle (`4f`), custom conditions (`4g`), and sensitive/ephemeral data with Vault (`4h`).
 
-Feel free to review the full content of Objective 4 Part 1, but here’s a quick outline of what we will cover, you are welcome to jump to any section directly:
+## Learning Objectives (Part 1)
 
-- [Objective 4a: Use and differentiate resource and data blocks](#objective-4a-use-and-differentiate-resource-and-data-blocks)
+- [**Objective 4a:** Use and differentiate resource and data blocks](#objective-4a-use-and-differentiate-resource-and-data-blocks)
+- [**Objective 4b:** Refer to resource attributes and create cross-resource references](#objective-4b-refer-to-resource-attributes-and-create-cross-resource-references)
+- [**Objective 4c:** Use variables and outputs](#objective-4c-use-variables-and-outputs)
+- [**Objective 4d:** Understand and use complex types](#objective-4d-understand-and-use-complex-types)
+- [**How HashiCorp Can Test This (Part 1)**](#how-hashicorp-can-test-this-part-1)
+- [**Objective 4 Part 1 Quiz (15 Questions)**](#objective-4-part-1-quiz)
+- [**Quick Revision Summary (Part 1)**](#quick-revision-summary-part-1)
+- [**Official References**](#official-references)
 
-- [Objective 4b: Refer to resource attributes and create cross-resource references](#objective-4b-refer-to-resource-attributes-and-create-cross-resource-references)
-
-- [Objective 4c: Use variables and outputs](#objective-4c-use-variables-and-outputs)
-
-- [Objective 4d: Understand and use complex types](#objective-4d-understand-and-use-complex-types)
-
-- [Objective 4: Quiz](#objective-4-part-1-quiz)
-
-- [Objective 4: Part 2](./04-Terraform-configuration-part-2.md)
-
+---
 
 ## Objective 4a: Use and differentiate resource and data blocks
 
-*Source: [`Resources`](https://developer.hashicorp.com/terraform/language/v1.12.x/resources), [`Query data sources`](https://developer.hashicorp.com/terraform/tutorials/configuration-language/data-sources), [`Data Sources`](https://developer.hashicorp.com/terraform/language/v1.12.x/data-sources)*
+*Sources: [Resources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/resources), [Data Sources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/data-sources), [Query Data Sources](https://developer.hashicorp.com/terraform/tutorials/configuration-language/data-sources)*
 
-### 4a.1: The `resource` Block — Managed Infrastructure
+### 4a.1: The `resource` Block (Infrastructure Terraform Owns)
 
-A `resource` block declares a piece of infrastructure that Terraform will manage. Management means Terraform will create, read, update, and delete (CRUD) this object to match the desired state in your configuration. In practice, a resource says, "Terraform owns this object and must keep it aligned with the code."
-
-Syntax:
+Imagine your team asks you to deploy a new web server in AWS. You want Terraform to create it, update it whenever its settings change, and delete it cleanly when you retire the project. That is what a **`resource` block** declares: *"Terraform owns this object and manages its full Create, Read, Update, and Delete (CRUD) lifecycle."*
 
 ```hcl
 resource "TYPE" "LOCAL_NAME" {
@@ -41,117 +38,64 @@ resource "TYPE" "LOCAL_NAME" {
   argument1 = "value"
   argument2 = 123
 
-  # Optional nested blocks
+  # Optional nested block
   nested_block {
     setting = true
   }
 }
 ```
 
-`TYPE:` The resource type defined by the provider. Format: provider_resource. Example: `aws_instance`, `azurerm_virtual_machine`, `local_file`.
+- **`TYPE`** (first label): Defined by the provider, such as `aws_instance` (an AWS virtual server), `azurerm_storage_account`, or `local_file`.
+- **`LOCAL_NAME`** (second label): A nickname you pick to refer to this block inside the same module. It must be unique per resource type in that module, and it does **not** automatically set the real cloud name or tag.
+- **Resource address:** Combined as `TYPE.LOCAL_NAME` (for example `aws_instance.web` or `local_file.greeting`). Notice there is **no `resource.` prefix**!
 
-`LOCAL_NAME:` A name you choose to reference this resource within the module. Must be unique per resource type in the module. This name has no effect on the actual cloud resource name.
+Every `resource` block also accepts Terraform's built-in **meta-arguments**:
 
-**Resource Address:** The combination `TYPE.LOCAL_NAME` (e.g., `aws_instance.web`) uniquely identifies the resource in your configuration and state. When indexes are involved, the address also includes the instance key or index, which is why state and CLI commands can target one specific object.
+- `count` and `for_each`: Create multiple instances from one block.
+- `depends_on`: Add an explicit ordering rule when no attribute reference exists.
+- `provider`: Pick a non-default (aliased) provider configuration.
+- `lifecycle`: Control replacement, deletion protection, ignored changes, and conditions (covered deeply in Part 2).
 
-**Meta-Arguments:**
-Terraform provides built-in arguments that work on any resource type:
+### 4a.2: The `data` Block (Looking Up What Already Exists)
 
-- `count:` Creates multiple instances of a resource.
+**Scenario:** Your company's networking team already built the production Virtual Private Cloud (VPC, a private cloud network) in a separate repository, and Ubuntu publishes a fresh OS image (**AMI**, Amazon Machine Image) every month. You do not want your application Terraform code to create or accidentally destroy the company VPC, and you do not want to hardcode an outdated AMI ID.
 
-- `for_each:` Creates multiple instances based on a map or set.
-
-- `depends_on:` Explicitly defines dependencies.
-
-- `provider:` Selects a non-default provider configuration (aliased).
-
-- `lifecycle:` Controls resource lifecycle behavior (`create_before_destroy`, `prevent_destroy`, `ignore_changes`).
-
-These are covered in depth in later objectives.
-
-**Resource Behavior:**
-
-- When you add a new `resource` block, Terraform plans to create it.
-
-- When you modify arguments, Terraform plans to update in-place or replace (destroy + create) based on what the provider supports.
-
-- When you remove a `resource` block, Terraform plans to destroy the real-world object.
-
----
-
-### 4a.2: The `data` Block — Querying Existing Information
-
-A `data` block (data source) instructs Terraform to read information from an external source without managing it. Data sources are read-only, so they are for discovery, lookup, and reuse - not ownership.
-
-Syntax:
+That is what a **`data` block** (data source) is for. Think of `resource` as *constructing a building you own* and `data` as *checking the address book for a building someone else already built*. Data sources are strictly **read-only**.
 
 ```hcl
-data "TYPE" "LOCAL_NAME" {
-  # Query parameters
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"]
+
   filter {
-    name   = "tag:Name"
-    values = ["my-server"]
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
   }
 }
 ```
 
-- `TYPE:` The data source type, defined by the provider. Example: aws_ami, aws_vpc, local_file.
+- **When data sources read:** If all query arguments are known during `terraform plan`, Terraform reads the data source during `plan` so you see real values immediately. If an argument depends on a managed resource that has not been created yet, Terraform defers the read until `terraform apply` (shown as `<= read` in the plan).
+- **Meta-arguments on `data` blocks:** Supports `count`, `for_each`, `depends_on`, `provider`, and `lifecycle` with `precondition`/`postcondition` only (no `create_before_destroy`, `prevent_destroy`, or `ignore_changes`, because Terraform does not own the lifecycle).
 
-- `LOCAL_NAME:` A local identifier for referencing the fetched data.
+### 4a.3: Required Comparison: `resource` vs. `data`
 
-**Common Use Cases:**
+| Aspect | `resource` Block | `data` Block |
+|---|---|---|
+| Ownership | Terraform owns and manages the object's full lifecycle | Read-only lookup of existing external information |
+| What `terraform apply` does | Creates, updates in place, replaces, or destroys | Reads only (never creates, modifies, or destroys) |
+| State file behaviour | Tracked as a managed resource in state | Read result cached in state, but not managed |
+| Reference / address syntax | `TYPE.LOCAL_NAME` (for example `aws_instance.web.id`) | `data.TYPE.LOCAL_NAME` (for example `data.aws_ami.ubuntu.id`) |
+| `lifecycle` support | All rules (`create_before_destroy`, `prevent_destroy`, `ignore_changes`, `replace_triggered_by`, `precondition`, `postcondition`) | `precondition` and `postcondition` only |
 
-- Fetch the latest AMI ID for an EC2 instance (so you don't hardcode AMIs).
+### 4a.4: Hands-On Lab: Resource vs. Data Source
 
-- Look up a VPC ID by name.
-
-- Read a file's contents locally.
-
-Access outputs from another Terraform workspace (via `terraform_remote_state`).
-
-The practical difference is that a resource changes the remote object if needed, while a data source only asks, "what already exists right now?"
-
-**Data Source Behavior:**
-
-- Data sources are read during `plan` if their arguments are known.
-
-- If a data source argument depends on a managed resource that hasn't been created yet, the read is deferred to `apply`.
-
-- Data sources do not create or modify anything. They only fetch information.
-
-**Important Distinction:**
-
-Aspect|`resource`|`data`
--|-|-
-Purpose|Manage infrastructure|Query existing information
-State|Full lifecycle in state file|Result cached in state, but not "managed"
-Apply|Creates/Updates/Destroys|Only reads
-ID format|`resource.TYPE.NAME`|`data.TYPE.NAME`
-
----
-
-### 4a.3: Meta-Arguments for `data` Blocks
-
-Data sources support the same meta-arguments as resources:
-
-- `count` / `for_each`: Fetch multiple similar items.
-
-- `depends_on`: Ensure the read happens after a specific resource is created.
-
-- `provider`: Use an aliased provider configuration.
-
-- `lifecycle`: Only `precondition` and `postcondition` are supported (no `create_before_destroy` etc.).
-
-### 4a.4: Hands-On Lab — Resource vs. Data Source
-
-Goal: Create a file using a `resource`, then read its content back using a `data` source.
-
-Directory: `obj4a-lab`
-
-File: `main.tf`
+- **Directory:** [examples/04a-resource-vs-data/](./examples/04a-resource-vs-data/main.tf)
+- **Validation status:** `✅ validated (fmt+validate, Terraform 1.15.8)` · `▶️ executed locally (Terraform 1.15.8)`
 
 ```hcl
 terraform {
+  required_version = ">= 1.12.0"
+
   required_providers {
     local = {
       source  = "hashicorp/local"
@@ -160,13 +104,11 @@ terraform {
   }
 }
 
-# Managed resource: we control this file's lifecycle
 resource "local_file" "greeting" {
   content  = "Hello, Terraform!"
   filename = "${path.module}/greeting.txt"
 }
 
-# Data source: read the file we just created (and any existing one)
 data "local_file" "read_greeting" {
   filename = local_file.greeting.filename
 }
@@ -176,183 +118,138 @@ output "file_content" {
 }
 ```
 
-**Steps:**
+**Try it yourself:**
 
-1. `terraform init` — Initializes the provider.
+1. `cd examples/04a-resource-vs-data && terraform init && terraform plan`
+2. Notice `data.local_file.read_greeting` references `local_file.greeting.filename`, so Terraform knows it must create the file first before reading it during `apply`.
+3. Run `terraform apply` and verify `file_content = "Hello, Terraform!"`.
+4. Edit `greeting.txt` manually on disk, run `terraform apply`, and watch Terraform restore the managed file and re-read it with the data source. Clean up with `terraform destroy`.
 
-2. `terraform plan` — Observe that Terraform plans to create the file and then read it. The data source depends on the resource because of the reference local_file.greeting.filename.
+**Common mistakes to avoid:**
 
-3. `terraform apply` — File created, content output.
+- Writing `resource.aws_instance.web.id` instead of `aws_instance.web.id`. Only `data` blocks carry a prefix (`data.TYPE.NAME`).
+- Trying to use a `data` block to create a missing object. If the queried object does not exist, a data source fails with an error rather than creating it.
 
-4. Manually edit `greeting.txt` to change text to `"Modified outside Terraform"`.
+### 4a.5: Mini-Quiz: Resources vs. Data Sources
 
-5. `terraform plan` — Terraform will detect that the file content differs from the state of the resource, and propose to update the resource back to `"Hello, Terraform!"`. The data source will re-read the file after the update.
+*Original certification-style practice questions.*
 
-6. `terraform apply` — File restored.
+**O4-MQ01** `[true-false]`
+A `data` block can create a new cloud resource if no matching resource currently exists.
+- A. True
+- B. False
 
-This demonstrates the fundamental difference: Terraform manages the resource, but only reads the data source.
+**O4-MQ02** `[single]`
+Which meta-argument is valid inside a `data` block?
+- A. `lifecycle { create_before_destroy = true }`
+- B. `depends_on`
+- C. `provisioner "local-exec"`
+- D. `lifecycle { prevent_destroy = true }`
 
----
-
-### 4a.5: Mini-Quiz for 4a
-
-1. True/False: A `data` block can be used to create a new resource if it doesn't already exist.
-
-2. Multiple Choice: Which meta-argument is valid for a `data` block?
-
-```
-A. lifecycle { create_before_destroy = true }
-B. depends_on
-C. provisioner "local-exec"
-D. prevent_destroy
-```
-
-3. True/False: The local name of a resource (`resource "aws_instance" "web"`) determines the Name tag of the EC2 instance in AWS.
+**O4-MQ03** `[true-false]`
+In `resource "aws_instance" "web" {}`, the local name `"web"` automatically sets the AWS `Name` tag on the EC2 instance.
+- A. True
+- B. False
 
 <details>
 <summary>Show answers</summary>
 
-**Answers & brief explanations**
-
-1. **FALSE** — A `data` block only reads existing resources. It cannot create a new resource if it doesn't exist.
-
-2. **B** — `depends_on` is a valid meta‑argument for a data block. `create_before_destroy`, `prevent_destroy`, and `provisioner` are not supported on data sources.
-
-3. **FALSE** — The local name `("web")` is a Terraform‑internal identifier, not the AWS Name tag. The Name tag must be set explicitly in the `tags` argument.
+- **O4-MQ01: B (False)**
+  - **Why it's correct:** Data sources are strictly read-only. They look up existing information and return an error if nothing matches.
+  - **Why A is wrong:** Only a `resource` block creates and manages infrastructure.
+- **O4-MQ02: B**
+  - **Why it's correct:** `data` blocks support `depends_on`, `count`, `for_each`, `provider`, and `lifecycle` `precondition`/`postcondition`.
+  - **Why the others are wrong:** **A, C, D.** `create_before_destroy`, `prevent_destroy`, and `provisioner` only apply to managed `resource` blocks because Terraform does not create or destroy data sources.
+- **O4-MQ03: B (False)**
+  - **Why it's correct:** `"web"` is only a Terraform-internal nickname used inside your `.tf` files and state. To set an AWS `Name` tag, you must configure `tags = { Name = "web" }`.
+  - **Why A is wrong:** Confusing Terraform's local block name with a cloud resource's real name is a classic beginner mix-up.
 
 </details>
 
+---
 
 ## Objective 4b: Refer to resource attributes and create cross-resource references
 
-*Source: [`References to Named Values`](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/references), [`Resource Address Reference`](https://developer.hashicorp.com/terraform/cli/v1.12.x/state/resource-addressing), [`Create resource dependencies`](https://developer.hashicorp.com/terraform/tutorials/configuration-language/dependencies)*
+*Sources: [References to Named Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/references), [Resource Addressing (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/state/resource-addressing)*
 
-### 4b.1: Referencing Resource Attributes
+### 4b.1: Connecting Blocks Together
 
-Once you define a resource or data source, you can use its attributes elsewhere in the configuration. 
-
-The syntax is:
-
-- `RESOURCE_TYPE.LOCAL_NAME.ATTRIBUTE`
-
-- `data.DATA_TYPE.LOCAL_NAME.ATTRIBUTE`
-
-Example:
+Suppose you create a random pet name in Resource A and want to write that name inside a file created by Resource B. Instead of hardcoding text, you reference Resource A's exported attribute:
 
 ```hcl
 resource "random_pet" "server" {}
 
 resource "local_file" "inventory" {
   content  = "Server name: ${random_pet.server.id}"
-  filename = "/tmp/server.txt"
+  filename = "${path.module}/server.txt"
 }
 ```
-Here, `random_pet.server.id` is an exported attribute of the `random_pet` resource. Terraform automatically infers that `local_file.inventory` depends on `random_pet.server` and will create the pet first. That implicit graph edge is what makes Terraform feel declarative instead of procedural.
 
-### 4b.2: Types of Named Values
+That single reference (`random_pet.server.id`) does two jobs at once: it passes the real value across blocks, and it automatically tells Terraform's dependency graph to create `random_pet.server` *before* `local_file.inventory` (**implicit dependency**).
 
-The documentation lists several named values you can reference:
+### 4b.2: Named Value Prefixes Cheat Sheet
 
-Prefix|Meaning|Example
--|-|-
-`var.`|Input variable|`var.instance_count`
-`local.`|Local value|`local.common_tags`
-`module.`|Child module outputs|`module.vpc.vpc_id`
-`data.`|Data source attributes|`data.aws_ami.ubuntu.id`
-`path.module`|Filesystem path of the module|`${path.module}/files`
-`terraform.workspace`|Current workspace name|`terraform.workspace`
-`count.index`	|Index in `count` loop	|`count.index`
-`each.key` / `each.value`	|Key/value in `for_each`	|`each.value`
+Whenever you read someone else's Terraform code, the prefix before the first dot tells you immediately where a value comes from:
 
+| Prefix | What It Points To | Example |
+|---|---|---|
+| `<RESOURCE_TYPE>.<NAME>.<ATTR>` | Exported attribute of a managed resource | `aws_instance.web.public_ip` |
+| `data.<TYPE>.<NAME>.<ATTR>` | Attribute read by a data source | `data.aws_ami.ubuntu.id` |
+| `var.<NAME>` | Input variable value | `var.instance_count` |
+| `local.<NAME>` | Local computed value (`locals {}`) | `local.common_tags` |
+| `module.<NAME>.<OUTPUT>` | Output exported by a child module | `module.vpc.vpc_id` |
+| `path.module` / `path.root` / `path.cwd` | Filesystem directory paths | `${path.module}/files` |
+| `terraform.workspace` | Active CLI workspace name | `terraform.workspace` |
+| `count.index` | Zero-based index inside a `count` block (`0`, `1`, `2`...) | `count.index` |
+| `each.key` / `each.value` | Current key and value inside a `for_each` block | `each.key`, `each.value` |
 
-### 4b.3: Resource Addresses
+### 4b.3: Resource Addresses and Splat Expressions (`[*]`)
 
-A resource address uniquely identifies a resource instance. The documentation's Resource Address Reference section details the format:
+Think of a **resource address** as the exact postal address Terraform uses in state and CLI commands (`terraform state show`, `terraform apply -replace=...`) to point to one specific object:
 
 ```text
 [module.MODULE_NAME[INDEX].]RESOURCE_TYPE.RESOURCE_NAME[INSTANCE_INDEX]
 ```
 
-**Examples:**
+- `aws_instance.web` (single resource)
+- `aws_instance.web[0]` (first instance created with `count = 3`)
+- `aws_instance.web["api"]` (instance keyed `"api"` created with `for_each`)
+- `module.vpc.aws_subnet.private[1]` (indexed resource inside a child module)
 
-- `aws_instance.web` — Single instance.
-
-- `aws_instance.web[0]` — First instance if `count = 3`.
-
-- `aws_instance.web["key"]` — Instance for key `"key"` if `for_each` used.
-
-- `module.vpc.aws_subnet.private` — Resource in a child module.
-
-**Important Note:** Resource addresses are used with commands like `terraform state list`, `terraform state rm`, `terraform taint` (deprecated), and `terraform plan -replace=ADDRESS`. Think of the address as Terraform's exact pointer to one object in the graph and in state.
-
----
-
-### 4b.4: Splat Expressions
-
-When a resource uses count or `for_each`, it represents multiple instances. To get a list of an attribute across all instances, use the splat operator `[*]`.
+When a resource uses `count = 3`, you get a list of three objects. To grab one attribute from *every* instance cleanly as a list, use the **splat expression** `[*]`:
 
 ```hcl
-resource "aws_instance" "web" {
-  count = 3
-  ami   = "ami-123"
-}
-
 output "all_ips" {
   value = aws_instance.web[*].public_ip
 }
 ```
 
-This will output a list of public IPs for all three instances.
-For `for_each` which produces a map, splat does not work directly. Use `values()`:
+If the resource uses `for_each` instead of `count`, it produces a map (key-value pairs) rather than a list, so `[*]` cannot index it directly. Convert the map's values to a list first with `values()`:
 
 ```hcl
 output "all_ips" {
   value = values(aws_instance.web)[*].public_ip
 }
 ```
----
 
-### 4b.5: Implicit vs. Explicit Dependencies
+### 4b.4: Hands-On Lab: Cross-Resource References and the Dependency Graph
 
-**Implicit Dependency:** Terraform detects references and automatically builds the graph.
-
-```hcl
-resource "aws_security_group" "allow_ssh" {
-  # ...
-}
-
-resource "aws_instance" "web" {
-  vpc_security_group_ids = [aws_security_group.allow_ssh.id]
-  # Terraform knows instance depends on SG
-}
-```
-
-**Explicit Dependency:** Use `depends_on` when the relationship isn't captured by attribute references (e.g., application-level dependencies, or when a resource needs to wait for another resource's side effect that isn't an exported attribute).
-
-```hcl
-resource "aws_s3_bucket" "data" { ... }
-
-resource "aws_instance" "app" {
-  # No direct attribute reference to the bucket
-  depends_on = [aws_s3_bucket.data]
-}
-```
-
-**Best Practice:** Rely on implicit dependencies whenever possible. Use explicit depends_on only when necessary to avoid unnecessary coupling or when the dependency is not captured by references.
-
----
-
-### 4b.6: Hands-On Lab — References and Dependencies
-
-Directory: `obj4b-lab`
-
-File: `main.tf`
+- **Directory:** [examples/04b-references-deps/](./examples/04b-references-deps/main.tf)
+- **Validation status:** `✅ validated (fmt+validate, Terraform 1.15.8)` · `▶️ executed locally (Terraform 1.15.8)`
 
 ```hcl
 terraform {
+  required_version = ">= 1.12.0"
+
   required_providers {
-    random = { source = "hashicorp/random", version = "~> 3.6" }
-    local  = { source = "hashicorp/local", version = "~> 2.5" }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
   }
 }
 
@@ -363,376 +260,256 @@ resource "random_pet" "prefix" {
 resource "local_file" "config" {
   filename = "${path.module}/${random_pet.prefix.id}.cfg"
   content  = "setting=value"
-  # Implicit dependency on random_pet.prefix
 }
 
 resource "local_file" "readme" {
   filename = "${path.module}/README.txt"
   content  = "Configuration file: ${local_file.config.filename}"
-  # Implicit dependency on local_file.config
 }
 
-# Explicit dependency for no apparent reason (demonstration)
 resource "local_file" "metadata" {
-  filename = "${path.module}/metadata.json"
-  content  = jsonencode({ created_by = "Terraform" })
-  depends_on = [local_file.readme] # Forces metadata to be created after readme
-}
-
-output "config_file" {
-  value = local_file.config.filename
+  filename   = "${path.module}/metadata.json"
+  content    = jsonencode({ created_by = "Terraform" })
+  depends_on = [local_file.readme]
 }
 ```
 
-#### Steps:
+Run `cd examples/04b-references-deps && terraform init && terraform apply`, then inspect `terraform graph` and `terraform.tfstate` to see how `prefix -> config -> readme -> metadata` forms an ordered chain (the first two links implicit, the final link explicit via `depends_on`). Clean up with `terraform destroy`.
 
-1. `terraform init`
+### 4b.5: Mini-Quiz: References and Splat Expressions
 
-2. `terraform graph | dot -Tpng > graph.png (requires Graphviz) to visualize dependencies.
+*Original certification-style practice questions.*
 
-3. `terraform apply` — Observe creation order.
+**O4-MQ04** `[true-false]`
+A resource's local name declared inside a child module can be referenced directly from a sibling module without using outputs.
+- A. True
+- B. False
 
-Examine `terraform.tfstate` to see the dependencies arrays.
+**O4-MQ05** `[single | code]`
+Given `resource "aws_instance" "web" { count = 2 }`, which expression returns a list of both instance IDs?
+- A. `aws_instance.web.id`
+- B. `aws_instance.web[*].id`
+- C. `aws_instance.web[0].id`
+- D. `aws_instance.web[].id`
 
----
-
-### 4b.7: Mini-Quiz - References and Dependencies
-
-1. True/False: A resource's local name can be used to reference that resource from a different module.
-
-2. Multiple Choice: Given `resource "aws_instance" "web" { count = 2 }`, which expression returns a list of both instance IDs?
-```
-A. aws_instance.web.id
-B. aws_instance.web[*].id
-C. aws_instance.web[0].id
-D. aws_instance.web.*.id
-```
-
-3. Multiple Answer: Which of the following create a dependency? **(Select TWO)**
-```
-A. ami = var.ami_id
-B. subnet_id = aws_subnet.main.id
-C. depends_on = [aws_vpc.main]
-D. tags = { Name = "web" }
-```
+**O4-MQ06** `[multi(2) | code]`
+Which two configuration lines create a dependency on another resource? (**Select TWO**)
+- A. `ami = var.ami_id`
+- B. `subnet_id = aws_subnet.main.id`
+- C. `depends_on = [aws_vpc.main]`
+- D. `tags = { Name = "web" }`
 
 <details>
-
 <summary>Show answers</summary>
 
-**Answers & brief explanations**
-
-1. **FALSE** — A resource's local name (e.g., `"web"`) is scoped to the module where it is declared. To reference a resource from a different module, you must use that module's output value, not the resource’s local name directly.
-
-2. **B** — `aws_instance.web[*].id` returns a list of both instance IDs. This is the modern splat expression syntax. Option D (aws_instance.web.*.id) is the older legacy syntax, still valid but less preferred; however, B is the idiomatic answer. (The question asks for the expression that returns a list; both B and D technically work, but the recommended and unambiguous answer is B.)
-
-3. **B, C** — B creates an implicit dependency because it references an attribute of another resource. C creates an explicit dependency using depends_on. A and D do not create dependencies on other resources.
+- **O4-MQ04: B (False)**
+  - **Why it's correct:** Local names only exist inside the module where they are written. To share a value with another module, export it through an `output` block and pass it via the parent module.
+  - **Why A is wrong:** Modules are isolated namespaces by design.
+- **O4-MQ05: B**
+  - **Why it's correct:** The splat operator `[*]` extracts the `.id` attribute from every element in the `count` list and returns a list of both IDs.
+  - **Why the others are wrong:** **A.** Fails when `count` is set because `web` is a list, not a single instance. **C.** Returns only the first instance's ID as a single string. **D.** `[]` without `*` is invalid syntax.
+- **O4-MQ06: B, C**
+  - **Why it's correct:** Referencing `aws_subnet.main.id` creates an implicit dependency (B), and `depends_on = [aws_vpc.main]` creates an explicit dependency (C).
+  - **Why the others are wrong:** **A & D.** Input variables and static string tags do not reference other resources.
 
 </details>
 
+---
 
 ## Objective 4c: Use variables and outputs
 
-*Source: [`Customize Terraform configuration with variables`](https://developer.hashicorp.com/terraform/tutorials/configuration-language/variables), [`Use input variables to add module arguments`](https://developer.hashicorp.com/terraform/language/v1.12.x/values), [`Output data from Terraform`](https://developer.hashicorp.com/terraform/tutorials/configuration-language/outputs), [`Output Block Reference`](https://developer.hashicorp.com/terraform/language/v1.12.x/block/output)*
+*Sources: [Input Variables (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/variables), [Local Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/locals), [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs)*
 
-### 4c.1: Input Variables (`variable` Block)
+### 4c.1: Input Variables (`variable` Block) and Precedence
 
-Variables parameterize your configuration. They are defined using the `variable` block:
+**Scenario:** You want to deploy the exact same application code to `dev` (small `t3.micro` server) and `prod` (larger `t3.large` server). If you hardcode `"t3.micro"` inside `main.tf`, you end up duplicating files for every environment. **Input variables** act like function parameters so you can reuse one codebase with different values per environment.
 
 ```hcl
 variable "instance_type" {
   type        = string
-  description = "EC2 instance type"
-  default     = "t2.micro"
+  description = "EC2 virtual machine size"
+  default     = "t3.micro"
+  sensitive   = false
+  nullable    = false # Terraform 1.1+: rejects null values
 
-  # Optional validation
   validation {
-    condition     = can(regex("^t[23]\\..+", var.instance_type))
-    error_message = "Instance type must be t2 or t3 series."
+    condition     = can(regex("^t3\\.", var.instance_type))
+    error_message = "Instance type must belong to the t3 family."
   }
-
-  # Mark as sensitive (redacts from CLI output)
-  sensitive = true
 }
 ```
 
-**Arguments:**
+- **Required vs. optional:** If you omit `default`, the variable is **required**. If no value is supplied, Terraform prompts interactively (or errors in CI when `-input=false`).
+- **`sensitive = true`:** Redacts the value from terminal output (`plan`/`apply`), **not** from `terraform.tfstate`.
+- **`ephemeral = true` (1.10+):** Keeps temporary secrets out of both state and plan files (covered in full in Part 2 §4h).
 
-- `type`: Constrains the expected type (``string`, `number`, `bool`, `list(...)`, `map(...)`, `object(...}`, etc.).
+**Variable Precedence (highest to lowest):**
 
-- `description`: Documentation for the variable.
+When the same variable is set in more than one place, the higher source wins:
 
-- `default`: If provided, the variable becomes optional. If omitted, the variable is required.
+1. Command-line `-var` or `-var-file` flags (if passed multiple times, the **last** one on the command line wins)
+2. `*.auto.tfvars` and `*.auto.tfvars.json` files (loaded automatically in alphabetical order)
+3. `terraform.tfvars.json` (loaded automatically if present)
+4. `terraform.tfvars` (loaded automatically if present)
+5. Environment variables named `TF_VAR_<name>` (for example `export TF_VAR_instance_type=t3.small`)
+6. `default` inside the `variable` block
 
-- `validation`: Custom condition to validate input.
-
-- `sensitive`: Hides value from CLI output (but still in state!).
-
-- `nullable`: (Terraform 1.1+) Controls whether `null` is allowed.
-
-**Variable Precedence:**
-When a value is assigned multiple ways, Terraform uses this order (highest to lowest):
-
-1. Command-line `-var` or `-var-file`
-
-2. `*.auto.tfvars` or `*.auto.tfvars.json`
-
-3. `terraform.tfvars.json`
-
-4. `terraform.tfvars`
-
-5. Environment variables (`TF_VAR_name`)
-
-6. `default` in the `variable` block
-
-If none provided and no default, Terraform prompts interactively.
-
----
+> **Watch out for this exam trap:** Only `terraform.tfvars`, `terraform.tfvars.json`, `*.auto.tfvars`, and `*.auto.tfvars.json` load automatically! A custom file named `prod.tfvars` is **ignored** unless you explicitly pass `-var-file=prod.tfvars`. Never commit `.tfvars` files that contain secrets.
 
 ### 4c.2: Local Values (`locals` Block)
 
-Locals are internal constants or computed values within a module. They are not exposed externally.
+Think of **`locals`** as private scratchpad constants inside a module. Unlike input variables, callers cannot override a `local` from outside. They keep messy repeated expressions clean and readable:
 
 ```hcl
 locals {
-  common_tags = {
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-  }
   name_prefix = "${var.project}-${terraform.workspace}"
-}
-
-resource "aws_instance" "web" {
-  tags = merge(local.common_tags, { Name = "${local.name_prefix}-web" })
+  common_tags = {
+    Project   = var.project
+    ManagedBy = "Terraform"
+  }
 }
 ```
 
-**Best Practice:** Use locals to avoid repeating expressions and to make the configuration more readable.
+One local value can reference another local value declared earlier or later in the same block, as long as they do not form a circular loop.
 
 ### 4c.3: Output Values (`output` Block)
 
-Outputs expose information about your infrastructure. They are printed after `apply` and can be queried with `terraform output`.
+**Outputs** are Terraform's return values. They serve three purposes:
+
+1. **Root module display:** Printed at the end of `terraform apply` and queryable anytime with `terraform output` or `terraform output <NAME>`.
+2. **Child-to-parent wiring:** Expose values from a child module so the parent can read them via `module.<NAME>.<OUTPUT>`. (Child module outputs do **not** print to the CLI unless the root module re-exports them.)
+3. **Cross-stack sharing:** Stored in state so another configuration can read them with `data "terraform_remote_state"` (Objective 6).
+
+> **Security check:** Marking an output `sensitive = true` hides it from `terraform apply` and plain `terraform output`, but `terraform output -json` and `terraform output <NAME>` still reveal it, and the value is still stored in plain text inside `terraform.tfstate`!
+
+### 4c.4: Hands-On Lab: Variables, Precedence, and Sensitive Outputs
+
+- **Directory:** [examples/04c-variables-outputs/](./examples/04c-variables-outputs/main.tf) (`variables.tf` + `main.tf`)
+- **Validation status:** `✅ validated (fmt+validate, Terraform 1.15.8)` · `▶️ executed locally (Terraform 1.15.8)`
 
 ```hcl
-output "instance_public_ip" {
-  value       = aws_instance.web.public_ip
-  description = "Public IP of the web server"
-  sensitive   = true  # Redacts from CLI unless specifically requested
-}
-```
-
-**Key Points:**
-
-- Root module outputs are displayed in the CLI and stored in state.
-
-- Child module outputs can be accessed by the parent module via `module.MODULE_NAME.OUTPUT_NAME`.
-
-- Marking an output `sensitive` redacts it from the CLI unless you query it specifically by name (`terraform output instance_public_ip`).
-
-- Sensitive outputs are still stored in plaintext in the state file.
-
----
-
-### 4c.4: Variable Definition Files
-
-Files with `.tfvars` or `.auto.tfvars` extension are automatically loaded. They use simple HCL syntax:
-
-```hcl
-# terraform.tfvars
-instance_type = "t3.medium"
-environment   = "prod"
-
-tags = {
-  Owner = "Platform Team"
-  CostCenter = "12345"
-}
-```
-
-**Important Note:** Never commit `.tfvars` files containing secrets. Use remote variable storage (HCP Terraform, Vault) or environment variables.
-
----
-
-### 4c.5: Hands-On Lab — Variables and Outputs
-
-Directory: `obj4c-lab`
-
-File:  `variables.tf`
-
-```hcl
+# variables.tf
 variable "file_name" {
   type        = string
-  description = "Name of the file to create"
+  description = "Name of the local file to create"
   default     = "default.txt"
 }
 
 variable "file_content" {
   type        = string
-  description = "Content to write"
+  description = "Content to write into the file (marked sensitive in CLI output)"
+  default     = "DemoSecretValue"
   sensitive   = true
 }
 
-variable "append_timestamp" {
-  type    = bool
-  default = false
+variable "append_header" {
+  type        = bool
+  description = "Whether to prepend a standard header line"
+  default     = false
 }
 ```
 
-File: `terraform.tfvars` (create this; it will be ignored by .gitignore)
+**Try it yourself:**
 
-```hcl
-file_name = "custom.txt"
-append_timestamp = true
-```
+1. `cd examples/04c-variables-outputs && terraform init`
+2. Run `terraform apply -var="file_content=Secret123" -var="append_header=true" -auto-approve`. Notice `file_content` displays as `(sensitive value)`.
+3. Run `terraform output` (still redacted!), then run `terraform output file_content` and `terraform output -json` to see how `sensitive = true` is CLI redaction only, not encryption.
+4. Clean up with `terraform destroy -auto-approve`.
 
-File: `main.tf`
+### 4c.5: Mini-Quiz: Variables and Outputs
 
-```hcl
-locals {
-  final_content = var.append_timestamp ? "${var.file_content}\nGenerated at: ${timestamp()}" : var.file_content
-}
+*Original certification-style practice questions.*
 
-resource "local_file" "output" {
-  filename = "${path.module}/${var.file_name}"
-  content  = local.final_content
-}
+**O4-MQ07** `[true-false]`
+If an input variable has no `default` and no value is provided, Terraform automatically assigns `null` and proceeds with the plan.
+- A. True
+- B. False
 
-output "file_path" {
-  value = local_file.output.filename
-}
+**O4-MQ08** `[single]`
+Which variable source has the highest precedence when the same variable is set in multiple places?
+- A. Environment variable `TF_VAR_name`
+- B. `terraform.tfvars`
+- C. Command-line `-var 'name=value'`
+- D. The `default` argument in the `variable` block
 
-output "file_content" {
-  value     = local_file.output.content
-  sensitive = true
-}
-```
-
-#### Steps:
-
-1. `terraform init`
-
-2. `terraform plan -var="file_content=Secret123"` — Note that file_content is redacted in plan.
-
-3. `terraform apply -var="file_content=Secret123" -auto-approve`
-
-4. `terraform output` — file_content is redacted.
-
-5. `terraform output -json` — file_content is exposed! This demonstrates that sensitive is only a UI redaction.
-
-6. `terraform output file_content` — Shows the actual content.
-
----
-
-### 4c.6: Mini-Quiz - Variables and Outputs
-
-1. **True/False:** If a variable has no default and no value is provided, Terraform will use null and proceed with the plan.
-
-2. **Multiple Choice:** Which variable value source has the highest precedence?
-
-```
-A. Environment variable TF_VAR_name
-B. terraform.tfvars
-C. Command-line -var 'name=value'
-D. Default value in variable block
-```
-
-3. **Multiple Answer:** Which statements about output values are true? **(Select TWO)**
-```
-A. Outputs from child modules are automatically displayed in the root module's output.
-B. Outputs marked sensitive are encrypted in the state file.
-C. Outputs can be queried individually with `terraform output NAME`.
-D. Outputs are stored in the state file and can be accessed by other configurations via `terraform_remote_state`.
-```
+**O4-MQ09** `[multi(2)]`
+Which two statements about output values are true? (**Select TWO**)
+- A. Outputs from child modules are automatically printed to the CLI after `terraform apply`.
+- B. Outputs marked `sensitive = true` are encrypted inside `terraform.tfstate`.
+- C. Individual root outputs can be queried with `terraform output NAME`.
+- D. Root outputs are stored in state and can be shared across configurations via `terraform_remote_state`.
 
 <details>
-
 <summary>Show answers</summary>
 
-**Answers & brief explanations**
-
-1. **False.** If a variable has no default and no value is provided, Terraform does not silently continue with `null` in the general case. It prompts for a value in interactive mode or fails in non-interactive mode unless the variable is explicitly allowed to be null and the expression can handle it.
-
-2. **C.** The command-line `-var` flag has the highest precedence. It wins over environment variables, `tfvars` files, and defaults because it is the most explicit value source.
-
-3. **C, D.** Outputs can be queried individually with `terraform output NAME`, and outputs are stored in state so other configurations can read them via `terraform_remote_state`. Child module outputs are not automatically shown in the root unless the root re-exports them, and sensitive outputs are redacted in the CLI but not encrypted in state.
-
+- **O4-MQ07: B (False)**
+  - **Why it's correct:** A variable without a `default` is required. If you do not supply a value, Terraform prompts you interactively (or fails in non-interactive CI mode) instead of silently continuing with `null`.
+  - **Why A is wrong:** You only get `null` if you explicitly set `default = null` or pass `null` as the value.
+- **O4-MQ08: C**
+  - **Why it's correct:** Command-line `-var` and `-var-file` flags sit at the very top of Terraform's variable precedence ladder and override `.tfvars` files, `TF_VAR_*` environment variables, and defaults.
+  - **Why the others are wrong:** **A, B, D.** All three sit lower in precedence than `-var`.
+- **O4-MQ09: C, D**
+  - **Why it's correct:** `terraform output NAME` fetches a single root output (C), and root outputs live in state where another workspace can read them via `terraform_remote_state` (D).
+  - **Why the others are wrong:** **A.** Child module outputs only appear on the CLI if the root module re-exports them. **B.** `sensitive = true` hides CLI output only; it never encrypts state.
 
 </details>
 
+---
 
 ## Objective 4d: Understand and use complex types
 
-*Source: [`Complex types`](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/type-constraints#complex-types), [`Customize Terraform configuration with variables`](https://developer.hashicorp.com/terraform/tutorials/configuration-language/variables)*
+*Sources: [Type Constraints (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/type-constraints), [Customize Terraform Configuration with Variables](https://developer.hashicorp.com/terraform/tutorials/configuration-language/variables)*
 
-### 4d.1: Primitive Types
+### 4d.1: Primitive, Collection, and Structural Types
 
-- string: Text, e.g., "hello"
+Suppose you are writing a module that creates a fleet of servers. A single `string` is not enough when each server needs a name, a size, a list of open ports, and a map of tags. That is where Terraform's type system saves you from passing the wrong shape of data.
 
-- number: Integer or float, e.g., 42 or 3.14
+1. **Primitive types (single values):**
+   - `string`: Text (`"hello"`)
+   - `number`: Integer or decimal (`42`, `3.14`)
+   - `bool`: `true` or `false`
+   - *Type conversion:* Terraform automatically converts compatible primitives when needed, such as `"443"` into `443` for a `number` or `list(number)`.
 
-- bool: true or false
+2. **Collection types (many elements, ALL sharing ONE element type):**
+   - `list(T)`: Ordered sequence where duplicates are allowed (`list(string)` -> `["a", "b", "a"]`). Indexed by number (`[0]`).
+   - `set(T)`: Unordered collection of **unique** values (`set(string)` -> duplicates removed, no guaranteed order, cannot index with `[0]`).
+   - `map(T)`: Key-value lookup table where keys are strings and all values share type `T` (`map(string)` -> `{ env = "prod", team = "core" }`).
 
-Terraform will automatically convert between these when possible (e.g., "42" to 42).
-
-### 4d.2: Collection Types
-
-- list(<TYPE>): Ordered sequence, e.g., list(string) for ["a", "b", "c"].
-
-- map(<TYPE>): Key-value pairs where keys are strings, e.g., map(string) for { key1 = "val1", key2 = "val2" }.
-
-- set(<TYPE>): Unordered collection of unique values, e.g., set(string) for ["a", "b"] (duplicates removed).
-
-**Important Note:** list and map without type argument are legacy shorthands for list(any) and map(any). The exam prefers explicit types.
-
-### 4d.3: Structural Types
-
-object({ ATTR = TYPE, ... }): Defines a structure with specific attributes of specific types.
+3. **Structural types (fixed fields that CAN mix different types):**
+   - `object({ ... })`: Named attributes with specific types per key (great for structured configs!).
+   - `tuple([ ... ])`: Fixed-length ordered sequence with a specific type at each position.
 
 ```hcl
 variable "server" {
   type = object({
-    name = string
-    cpu  = number
-    tags = map(string)
-  })
-}
-tuple([TYPE, TYPE, ...]): Fixed-length list with specific types per index.
-
-```hcl
-variable "endpoint" {
-  type = tuple([string, number])  # e.g., ["example.com", 443]
-}
-```
-
-### 4d.4: Type Conversion and any
-
-Terraform automatically converts between compatible types where possible.
-
-any is a placeholder that Terraform resolves to a concrete type based on the provided value. Use sparingly—only when you truly don't care about the type (e.g., passing data directly to jsonencode).
-
-### 4d.5: Optional Object Attributes
-
-Terraform 1.3+ supports optional attributes in object types:
-
-```hcl
-variable "config" {
-  type = object({
     name    = string
-    enabled = optional(bool, true)
+    cpu     = number
+    enabled = optional(bool, true)     # Terraform 1.3+: optional with default!
     tags    = optional(map(string), {})
   })
 }
+
+variable "endpoint" {
+  type = tuple([string, number]) # Example: ["example.com", 443]
+}
 ```
-If the caller omits enabled, it defaults to true.
 
----
+### 4d.2: How `any` Actually Works (Common Exam Misconception)
 
-### 4d.6: Hands-On Lab — Complex Types
+Many beginners think `map(any)` means "a single map can hold a string, a number, and a nested list all at once." Not quite!
 
-Directory: obj4d-lab
+`any` is a **type placeholder** telling Terraform: *"Wait until the caller passes a map, figure out ONE common type that fits all the values inside that map, and convert them to it."*
 
-File: `variables.tf`
+- `{ a = "one", b = 2 }` works for `map(any)` because Terraform automatically converts `2` into `"2"`, producing a uniform `map(string)`.
+- `{ a = "one", b = [1, 2] }` **fails** for `map(any)` because a string and a list cannot be converted to a single common type! If you genuinely need mixed attribute types in one structure, use `object({...})`.
+
+### 4d.3: Hands-On Lab: Complex Types and Optional Attributes
+
+- **Directory:** [examples/04d-complex-types/](./examples/04d-complex-types/main.tf) (`variables.tf` + `main.tf`)
+- **Validation status:** `✅ validated (fmt+validate, Terraform 1.15.8)` · `▶️ executed locally (Terraform 1.15.8)`
 
 ```hcl
+# variables.tf
 variable "servers" {
   type = list(object({
     name = string
@@ -746,244 +523,308 @@ variable "servers" {
 }
 
 variable "regions" {
-  type = set(string)
+  type    = set(string)
   default = ["us-east-1", "us-west-2"]
 }
 ```
 
-File: `main.tf`
+Notice the first server (`web`) omits `tags` completely and automatically receives `{}` thanks to `optional(map(string), {})` (Terraform 1.3+). Run `cd examples/04d-complex-types && terraform init && terraform apply`, inspect `servers.txt`, then clean up with `terraform destroy`.
 
-```hcl
-locals {
-  server_list = join(", ", [for s in var.servers : "${s.name} (${s.size})"])
-}
+### 4d.4: Mini-Quiz: Complex Types
 
-resource "local_file" "summary" {
-  filename = "${path.module}/servers.txt"
-  content  = <<-EOT
-  Servers: ${local.server_list}
-  Regions: ${join(", ", var.regions)}
-  EOT
-}
+*Original certification-style practice questions.*
 
-output "first_server_name" {
-  value = var.servers[0].name
-}
-```
+**O4-MQ10** `[true-false]`
+A `tuple` type constraint requires every element to have the exact same data type.
+- A. True
+- B. False
 
-Steps:
+**O4-MQ11** `[single]`
+Which type constraint enforces a key-value map where every value must be a string?
+- A. `map`
+- B. `map(string)`
+- C. `object(string)`
+- D. `list(string)`
 
-1. `terraform init`
+**O4-MQ12** `[multi(3) | code]`
+Given `variable "data" { type = map(any) }`, which three assignments are valid? (**Select THREE**)
+- A. `{ a = "one", b = 2 }`
+- B. `{ a = "one", b = "two" }`
+- C. `["one", "two"]`
+- D. `{ nested = { x = 1 } }`
 
-2. `terraform apply -auto-approve`
+<details>
+<summary>Show answers</summary>
 
-3. `terraform show` to inspect `servers.txt` to see the rendered list.
+- **O4-MQ10: B (False)**
+  - **Why it's correct:** A `tuple` is a fixed-length sequence where each position can have a *different* type, such as `tuple([string, number, bool])`. A `list` is the one that requires all elements to share the same type.
+  - **Why A is wrong:** Confuses `tuple` (mixed positional types) with `list` (single uniform element type).
+- **O4-MQ11: B**
+  - **Why it's correct:** `map(string)` enforces a map where every value is a string.
+  - **Why the others are wrong:** **A.** Bare `map` is legacy shorthand for `map(any)`, which does not restrict values to strings. **C.** `object()` requires named attributes, not a single type. **D.** `list(string)` is a list, not a map.
+- **O4-MQ12: A, B, D**
+  - **Why it's correct:** All three are maps whose values can unify to a single element type: `{ a = "one", b = 2 }` converts `2` to `"2"` (`map(string)`, A), `{ a = "one", b = "two" }` is `map(string)` (B), and `{ nested = { x = 1 } }` is a map of objects (D).
+  - **Why C is wrong:** `["one", "two"]` is a list/tuple, not a map.
 
-Try overriding with a terraform.tfvars that provides a different servers list.
+</details>
 
 ---
 
-### 4d.7: Mini-Quiz - Complex Types
+## How HashiCorp Can Test This (Part 1)
 
-True/False: A tuple type requires all elements to be of the same type.
+1. **`resource` vs. `data` addressing:** Managed resources have NO `resource.` prefix (`aws_instance.web.id`); data sources ALWAYS start with `data.` (`data.aws_ami.ubuntu.id`).
+2. **`.tfvars` auto-loading trap:** Only `terraform.tfvars`, `terraform.tfvars.json`, `*.auto.tfvars`, and `*.auto.tfvars.json` load automatically. A file named `dev.tfvars` requires `-var-file=dev.tfvars`.
+3. **Variable precedence ladder:** `-var` / `-var-file` (highest) > `*.auto.tfvars` > `terraform.tfvars.json` > `terraform.tfvars` > `TF_VAR_*` > `default` (lowest).
+4. **Splat on `count` vs. `for_each`:** `aws_instance.web[*].id` works on `count` (a list). On `for_each` (a map), you must wrap it in `values(aws_instance.web)[*].id` or use a `for` expression.
+5. **`list` vs. `set` vs. `tuple` vs. `object`:**
+   - Ordered + uniform type = `list(T)`.
+   - Unordered + unique + uniform type = `set(T)` (no `[0]` indexing!).
+   - Fixed length + mixed types by position = `tuple([...])`.
+   - Fixed named keys + mixed types = `object({...})`.
+6. **Automatic primitive conversion:** Terraform converts numeric strings like `"443"` into `443` when assigned to `number` or `list(number)`.
 
-Multiple Choice: Which type would you use for a variable that expects a map where all values are strings?
-A. map
-B. map(string)
-C. object(string)
-D. list(string)
+---
 
-Multiple Answer: Given variable "data" { type = map(any) }, which assignments are valid? (Select THREE)
-A. { a = "one", b = 2 }
-B. { a = "one", b = "two" }
-C. ["one", "two"]
-D. { nested = { x = 1 } }
+## Objective 4 Part 1 Quiz
 
-<details>
+*These are original certification-style practice questions aligned to Terraform 1.12. Record your answers before opening **Show answers**.*
 
-<summary>Show answers</summary>
+**O4-Q01** `[true-false]`
+A `data` block supports the `count` meta-argument to query multiple instances of a data source.
+- A. True
+- B. False
 
-**Answers & brief explanations**
+*Source: [Data Sources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/data-sources)*
 
-1. **FALSE** — A tuple allows elements of different types and has a fixed length. A list is homogeneous, while a tuple is positional and can mix types by index.
+**O4-Q02** `[single | code]`
+You need to reference the `private_ip` attribute of a resource declared as `resource "aws_instance" "app" {}`. Which expression is valid?
+- A. `aws_instance.app.private_ip`
+- B. `resource.aws_instance.app.private_ip`
+- C. `data.aws_instance.app.private_ip`
+- D. `var.aws_instance.app.private_ip`
 
-2. **Multiple Choice: B** — `map(string)` declares a map where all values are strings. `map` alone is a shorthand for `map(any)`, which is less strict. `object(string)` is invalid because object types need named attributes, and `list(string)` is a list, not a map.
+*Source: [References to Named Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/references)*
 
-3. **Multiple Answer: A, B, D** — `map(any)` accepts maps where values can be different types. `{ a = "one", b = 2 }`, `{ a = "one", b = "two" }`, and `{ nested = { x = 1 } }` are all valid. `map(any)` is intentionally flexible, so nested maps are allowed too.
+**O4-Q03** `[multi(3)]`
+Which three are valid meta-arguments on a `resource` block? (**Select THREE**)
+- A. `depends_on`
+- B. `sensitive`
+- C. `lifecycle`
+- D. `provider`
+- E. `validation`
 
-</details>
+*Source: [Resource Meta-Arguments (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/resources/syntax#meta-arguments)*
 
-> That was a lot of content! Take a moment to review and ensure you understand the concepts before moving on to the quiz.
+**O4-Q04** `[true-false]`
+A local value inside a `locals` block can reference another local value declared later in the same block, provided there is no circular dependency.
+- A. True
+- B. False
 
-## Objective 4 Part 1: Quiz
+*Source: [Local Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/locals)*
 
+**O4-Q05** `[single | scenario]`
+Given `variable "instance_count" { type = number; default = 1 }`, you export `TF_VAR_instance_count=3` in your shell and run `terraform plan -var="instance_count=5"`. Which value does Terraform use?
+- A. `1`
+- B. `3`
+- C. `5`
+- D. Terraform exits with a variable conflict error.
 
-**Question 1 (True/False):**
+*Source: [Input Variable Precedence (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/variables#variable-definition-precedence)*
 
-A data block can be configured with count to fetch multiple instances of a data source.
+**O4-Q06** `[single | code]`
+Which type constraint accurately validates `{ id = "i-123", tags = { Name = "web" } }`?
+- A. `map(string)`
+- B. `object({ id = string, tags = map(string) })`
+- C. `list(string)`
+- D. `tuple([string, map(string)])`
 
-**Question 2 (Multiple Choice):**
+*Source: [Type Constraints (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/type-constraints)*
 
-You need to reference the private IP address of an AWS instance defined as `resource "aws_instance" "app"`. Which expression is correct?
-```
-⬜ aws_instance.app.private_ip
-⬜ resource.aws_instance.app.private_ip
-⬜ data.aws_instance.app.private_ip
-⬜ var.aws_instance.app.private_ip
-````
+**O4-Q07** `[true-false]`
+Output values marked `sensitive = true` are automatically encrypted inside `terraform.tfstate`.
+- A. True
+- B. False
 
-**Question 3 (Multiple Answer):**
+*Source: [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs#sensitive-suppressing-values-in-cli-output)*
 
-Which of the following are valid meta-arguments for a resource block? **(Select THREE)**
-```
-⬜ depends_on
-⬜ sensitive
-⬜ lifecycle
-⬜ provider
-⬜ validation
-```
+**O4-Q08** `[single | code]`
+Given `resource "aws_instance" "web" { count = 3 }`, which expression returns a list of all three instance IDs?
+- A. `aws_instance.web.id`
+- B. `aws_instance.web[*].id`
+- C. `aws_instance.web[0].id`
+- D. `aws_instance.web[].id`
 
-**Question 4 (True/False):**
+*Source: [Splat Expressions (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/splat)*
 
-A local value `(locals block)` can reference other local values defined later in the same block, as long as there is no circular dependency.
+**O4-Q09** `[multi(3)]`
+Which three statements about `data` sources are true? (**Select THREE**)
+- A. Data sources read existing external infrastructure without managing its lifecycle.
+- B. Data sources are read during `terraform plan` when all of their arguments are known.
+- C. Data sources modify remote infrastructure during `terraform apply`.
+- D. Data sources support the `depends_on` meta-argument.
 
-**Question 5 (Multiple Choice):**
-You have a variable defined as:
+*Source: [Data Sources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/data-sources)*
 
-```hcl
-variable "instance_count" {
-  type    = number
-  default = 1
-}
-```
+**O4-Q10** `[true-false]`
+A root module accesses an output declared in a child module using the syntax `module.MODULE_NAME.OUTPUT_NAME`.
+- A. True
+- B. False
 
-You set an environment variable `TF_VAR_instance_count=3` and also pass `-var="instance_count=5"` on the command line. What value will Terraform use?
-```
-⬜ 1
-⬜ 3
-⬜ 5
-⬜ Terraform will error due to conflicting values.
-```
+*Source: [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs)*
 
-**Question 6 (Multiple Choice):**
+**O4-Q11** `[single | scenario]`
+You want to restrict an input variable `environment` so it only accepts `"dev"`, `"staging"`, or `"prod"`, failing early during `terraform plan` if another string is supplied. Which configuration feature should you add?
+- A. Set `type = string` and wait for the cloud provider API to reject invalid names.
+- B. Add a `validation` block inside the `variable` block using `contains(["dev", "staging", "prod"], var.environment)`.
+- C. Set `sensitive = true` on the variable block.
+- D. Store the allowed names inside an `output` block.
 
-Which type constraint would correctly validate the value `{ id = "i-123", tags = { Name = "web" } }`?
-```
-⬜ map(string)
-⬜ object({ id = string, tags = map(string) })
-⬜ list(string)
-⬜ tuple([string, map(string)])
-```
-**Question 7 (True/False):**
+*Source: [Custom Validation Rules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/variables#custom-validation-rules)*
 
-Output values marked as sensitive are automatically encrypted in the state file.
+**O4-Q12** `[single | code]`
+Which expression correctly references the `id` attribute of `data "aws_ami" "ubuntu" {}`?
+- A. `resource.aws_ami.ubuntu.id`
+- B. `data.aws_ami.ubuntu.id`
+- C. `aws_ami.ubuntu.data.id`
+- D. `var.aws_ami.ubuntu.id`
 
-**Question 8 (Multiple Choice):**
+*Source: [Data Sources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/data-sources)*
 
-You have resource `aws_instance "web" { count = 3 }`. You want to output a list of all instance IDs. Which output expression is correct?
-```
-⬜ value = aws_instance.web.id
-⬜ value = aws_instance.web[*].id
-⬜ value = aws_instance.web[0].id
-⬜ value = aws_instance.web.*.id
-```
-**Question 9 (Multiple Answer):**
+**O4-Q13** `[true-false]`
+A `set(string)` type constraint guarantees both element uniqueness and preserved insertion order.
+- A. True
+- B. False
 
-Which of the following statements about data sources are true? (Select THREE)
-```
-⬜ Data sources can be used to read existing infrastructure without managing it.
-⬜ Data sources are read during terraform plan if all arguments are known.
-⬜ Data sources can be modified by terraform apply.
-⬜ Data sources support the depends_on meta-argument.
-```
-**Question 10 (True/False):**
+*Source: [Type Constraints (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/type-constraints)*
 
-A child module's output can be accessed by the root module using the syntax `module.MODULE_NAME.OUTPUT_NAME`.
+**O4-Q14** `[single | code]`
+Given `variable "ports" { type = list(number) }`, which assignment fails type validation?
+- A. `[80, 443]`
+- B. `[80, "443"]`
+- C. `[80, "https"]`
+- D. `[]`
 
-**Question 11 (Multiple Choice):**
+*Source: [Type Conversion (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/type-constraints#conversion-of-primitive-types)*
 
-You want to ensure that a `variable` environment only accepts the values `"dev"`, `"staging"`, or `"prod"`. What is the best way to enforce this?
-```
-⬜ Set type = string and rely on the provider to fail if invalid.
-⬜ Add a validation block with a contains check.
-⬜ Set sensitive = true to hide the value.
-⬜ Use a locals block to map the value.
-```
-**Question 12 (Multiple Choice):**
+**O4-Q15** `[multi(4)]`
+Which four methods are valid ways to supply a value to an input variable? (**Select FOUR**)
+- A. Setting a `default` inside the `variable` block.
+- B. Defining the value in `terraform.tfvars`.
+- C. Hardcoding a literal inside a `resource` block instead of referencing `var.*`.
+- D. Passing `-var` on the command line.
+- E. Exporting an environment variable named `TF_VAR_<name>`.
 
-What is the correct way to reference a data source of type `aws_ami` with local name `ubuntu`?
-```
-⬜ resource.aws_ami.ubuntu.id
-⬜ data.aws_ami.ubuntu.id
-⬜ aws_ami.ubuntu.data.id
-⬜ var.aws_ami.ubuntu.id
-```
-**Question 13 (True/False):**
-
-A set(string) variable type ensures that elements are unique and order is preserved.
-
-**Question 14 (Multiple Choice):**
-
-You define variable `"ports" { type = list(number) }`. Which value assignment is invalid?
-```
-⬜ [80, 443]
-⬜ [80, "443"]
-⬜ [8080]
-⬜ []
-```
-**Question 15 (Multiple Answer):**
-
-Which of the following are valid ways to assign a value to an input variable? **(Select FOUR)**
-```
-⬜ Defining a default in the variable block.
-⬜ Creating a terraform.tfvars file.
-⬜ Hardcoding the value in the resource block.
-⬜ Using the -var command-line flag.
-⬜ Setting an environment variable named TF_VAR_name
-```
+*Source: [Input Variables (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/variables)*
 
 <details>
 <summary>Show answers</summary>
 
-**Answers & brief explanations**
+### Objective 4 Part 1 Answer Key
 
-**Q1: TRUE** — The `count` meta‑argument is supported on `data` blocks to fetch multiple instances of a data source.
+**O4-Q01: A (True)**
+- **Why it's correct:** Just like `resource` blocks, `data` blocks support both `count` and `for_each` when you need to look up several existing items.
+- **Why B is wrong:** `count` is not limited to managed resources.
 
-**Q2: A** — `aws_instance.app.private_ip` is the correct reference. The format is `<resource_type>.<local_name>.<attribute>`.
+**O4-Q02: A**
+- **Why it's correct:** Managed resources are referenced as `<RESOURCE_TYPE>.<LOCAL_NAME>.<ATTRIBUTE>`, with no `resource.` prefix.
+- **Why the others are wrong:**
+  - **B.** Terraform does not use a `resource.` prefix.
+  - **C.** `data.` is only for `data` blocks.
+  - **D.** `var.` is only for input variables.
 
-**Q3: A, C, D** — `depends_on`, `lifecycle`, and `provider` are valid resource meta‑arguments. sensitive is for variables/outputs, not resources. `validation` is for variable blocks.
+**O4-Q03: A, C, D**
+- **Why it's correct:** `depends_on` (A), `lifecycle` (C), and `provider` (D) are built-in resource meta-arguments (along with `count` and `for_each`).
+- **Why the others are wrong:**
+  - **B.** `sensitive` belongs on `variable` and `output` blocks, not on `resource` blocks.
+  - **E.** `validation` blocks belong inside `variable` blocks.
 
-**Q4: TRUE** — Local values can reference other local values defined later in the same locals block as long as there is no circular dependency. Terraform resolves the local expressions as a graph, so the order in the block is not the controlling factor.
+**O4-Q04: A (True)**
+- **Why it's correct:** Terraform evaluates HCL using a dependency graph rather than top-to-bottom line order, so one local value can freely reference another local defined further down in the file as long as there is no circular loop.
+- **Why B is wrong:** Declaration order inside `locals {}` does not restrict references.
 
-**Q5: C** — Command‑line `-var` (5) has the highest precedence, overriding the environment variable (3) and the default (1).
+**O4-Q05: C**
+- **Why it's correct:** Command-line `-var` has the highest variable precedence, so `5` beats both `TF_VAR_instance_count=3` and `default = 1`.
+- **Why the others are wrong:**
+  - **A & B.** Defaults and `TF_VAR_*` sit lower on the precedence ladder.
+  - **D.** Setting a variable in multiple places is normal and resolves cleanly by precedence rather than throwing an error.
 
-**Q6: B** — `object({ id = string, tags = map(string) })` matches the structure exactly. `map(string)` would not enforce the nested structure; `list(string)` and `tuple` do not match.
+**O4-Q06: B**
+- **Why it's correct:** The value has two named attributes of *different* types (`id` is a `string`, while `tags` is a `map(string)`), which requires a structural `object({...})` type.
+- **Why the others are wrong:**
+  - **A.** `map(string)` requires every top-level value to be a string, so `tags` (a map) fails.
+  - **C & D.** Both expect square-bracket sequences (`[...]`), not a key-value object (`{...}`).
 
-**Q7: FALSE** — Sensitive outputs are not encrypted in the state file. The state file stores them in plain text, but Terraform redacts them in CLI output.
+**O4-Q07: B (False)**
+- **Why it's correct:** Marking an output `sensitive = true` only hides it in normal terminal output. Inside `terraform.tfstate`, the value is still written in plain-text JSON.
+- **Why A is wrong:** State encryption comes from your remote backend (like S3 SSE or HCP Terraform), not from `sensitive = true`.
 
-**Q8: B** — `aws_instance.web[*].id` is the correct splat expression to get a list of all instance IDs. `aws_instance.web.*.id` (D) is an older legacy syntax; `[*]` is the modern and recommended way.
+**O4-Q08: B**
+- **Why it's correct:** The splat operator `[*]` loops over every instance created by `count = 3` and collects all three `.id` values into a single list.
+- **Why the others are wrong:**
+  - **A.** Fails because `web` is a list of three instances, not a single instance.
+  - **C.** Returns only the first instance's ID as one string.
+  - **D.** `[]` without `*` is a syntax error.
 
-**Q9: A, B, D** — Data sources can read existing infrastructure without managing it, they are read during `plan` when all arguments are known, and they support `depends_on` when you need to force the read to wait. They do not modify infrastructure; `terraform apply` only evaluates the read result.
+**O4-Q09: A, B, D**
+- **Why it's correct:** Data sources read existing info without managing it (A), evaluate during `plan` whenever inputs are known (B), and accept `depends_on` when a read must wait for another resource (D).
+- **Why C is wrong:** Data sources are strictly read-only and never modify remote infrastructure.
 
-**Q10: TRUE** — The syntax `module.MODULE_NAME.OUTPUT_NAME` is exactly how the root module reads a child module output.
+**O4-Q10: A (True)**
+- **Why it's correct:** `module.<MODULE_NAME>.<OUTPUT_NAME>` is the exact syntax a parent module uses to read a child module's exported output.
+- **Why B is wrong:** Direct references to resources inside a child module are not allowed; outputs are the required bridge.
 
-**Q11: B** — A `validation` block with `contains()` or a regular expression is the best way to enforce allowed values. Relying on the provider (A) could cause errors late; sensitive (C) hides but doesn't validate; locals (D) does not enforce at input.
+**O4-Q11: B**
+- **Why it's correct:** Adding a `validation` block with `contains(["dev", "staging", "prod"], var.environment)` checks the input during `plan` and stops immediately with your custom error message if someone passes `"qa"`.
+- **Why the others are wrong:**
+  - **A.** Waiting for the cloud API gives late, confusing errors (or worse, succeeds with a typo).
+  - **C & D.** `sensitive` only redacts output, and `output` blocks do not validate inputs.
 
-**Q12: B** — `data.aws_ami.ubuntu.id` is the correct reference. Data sources always use the `data` prefix, followed by the data type, local name, and attribute.
+**O4-Q12: B**
+- **Why it's correct:** Data source references always begin with `data.`, followed by `<DATA_TYPE>.<LOCAL_NAME>.<ATTRIBUTE>`.
+- **Why the others are wrong:**
+  - **A, C, D.** None of those follows Terraform's `data.<TYPE>.<NAME>.<ATTR>` syntax.
 
-**Q13: FALSE** — A `set(string)` ensures uniqueness but does not preserve order. Order is not guaranteed for sets.
+**O4-Q13: B (False)**
+- **Why it's correct:** A `set(string)` guarantees unique elements, but sets are **unordered**. If you need preserved order and numeric indexing (`[0]`), use `list(string)` instead.
+- **Why A is wrong:** Sets never promise to keep your original order.
 
-**Q14: B** — `[80, "443"]` is invalid because the type is `list(number)`, so all elements must be numbers. The string "443" is not a number.
+**O4-Q14: C**
+- **Why it's correct:** `"https"` cannot be converted into a number, so `[80, "https"]` fails `list(number)` type validation.
+- **Why the others are wrong:**
+  - **A & D.** Both are clean lists of numbers (an empty list is valid).
+  - **B.** Terraform automatically converts numeric strings like `"443"` into the number `443`, so `[80, "443"]` succeeds!
 
-**Q15: A, B, D, E** — Defining a default (A), creating a `terraform.tfvars` file (B), using the `-var` flag (D), and setting `TF_VAR_name` in the environment (E) are all valid ways to assign input variable values. Hardcoding in a resource block bypasses the variable entirely.
+**O4-Q15: A, B, D, E**
+- **Why it's correct:** Defaults (A), `terraform.tfvars` (B), CLI `-var` flags (D), and `TF_VAR_*` environment variables (E) are all standard ways to assign input variables.
+- **Why C is wrong:** Hardcoding a value inside a resource bypasses the input variable completely.
 
 </details>
 
+---
 
-## Objective 4 Part 2
+## Quick Revision Summary (Part 1)
 
-That wraps the first half of Objective 4. If configuration were a skyscraper, part 1 is the foundation, the framing, and the wiring. Part 2 is where we add the elevators, glass, and all the things that make it look impressive from the outside.
+- **`resource` vs. `data` (4a):** `resource` owns full CRUD lifecycle (`TYPE.NAME`); `data` is read-only lookup (`data.TYPE.NAME`).
+- **References & splat (4b):** Attribute references create implicit dependencies automatically; use `[*]` on `count` lists and `values(...)[*]` on `for_each` maps.
+- **Variables, locals, outputs (4c):** Precedence is `-var`/`-var-file` > `*.auto.tfvars` > `terraform.tfvars.json` > `terraform.tfvars` > `TF_VAR_*` > `default`. Arbitrary `*.tfvars` files do NOT auto-load. `sensitive = true` hides CLI display only (not state).
+- **Complex types (4d):** `list` (ordered, single type), `set` (unordered, unique, single type), `map` (string keys, single value type), `object` (named keys, mixed types, supports `optional()` in 1.3+), `tuple` (fixed length, mixed positional types).
 
-Light monumental joke: Terraform part 2 is coming in like a stone monument with a README - solid, large, and impossible to ignore.
+---
 
-Lets move on to [Objective 4 (Part-2): Write Terraform configuration using HCL](./04-Terraform-configuration-part-2.md) where we will explore the syntax and structure of Terraform's configuration language, HCL.
+## Official References
+
+- [Resources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/resources)
+- [Data Sources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/data-sources)
+- [References to Named Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/references)
+- [Input Variables (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/variables)
+- [Local Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/locals)
+- [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs)
+- [Type Constraints (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/expressions/type-constraints)
+
+---
+
+> **Halfway through Objective 4!** If Terraform configuration were a skyscraper, Part 1 was pouring the concrete foundation and wiring the plumbing. Part 2 is where we add the express elevators, safety checks, and secret vaults.
+>
+> **Quick score check:** If you scored **below 70%** on the Part 1 quiz (fewer than 11 out of 15), take a short breather and revisit the variable precedence ladder and `list` vs. `set` vs. `object` rules before jumping into Part 2. Type constraints tripped me up plenty of times on my first read, and running the four small labs in `examples/04a-*` to `04d-*` makes them stick fast.
+
+Next up: [Objective 4 (Part 2): Expressions, dependencies, conditions, and sensitive data](./04-Terraform-configuration-part-2.md)

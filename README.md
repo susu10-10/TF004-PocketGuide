@@ -113,7 +113,7 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 | Obj 1: IaC with Terraform | ≥ 25 | 25 verified (`O1-Q01` to `O1-Q25`) |
 | Obj 2: Terraform fundamentals | ≥ 25 | 25 verified (`O2-Q01` to `O2-Q25`) + 12 mini-quiz |
 | Obj 3: Core Terraform workflow | ≥ 25 | 25 verified (`O3-Q01` to `O3-Q25`) + 21 mini-quiz |
-| Obj 4: Terraform configuration (Parts 1 & 2) | ≥ 35 | Audit & upgrade pending |
+| Obj 4: Terraform configuration (Parts 1 & 2) | ≥ 35 | 39 verified (`O4-Q01` to `O4-Q39`) + 24 mini-quiz |
 | Obj 5: Terraform modules | ≥ 25 | Audit & upgrade pending |
 | Obj 6: Terraform state management | ≥ 30 | Audit & upgrade pending |
 | Obj 7: Maintain infrastructure with Terraform | ≥ 15 | Audit & upgrade pending |
