@@ -2,883 +2,604 @@
 
 # Objective 7: Maintain infrastructure with Terraform
 
-Now that you deeply understand state, it's time to master the operational lifecycle. This objective covers three key areas that every Terraform practitioner needs in production:
+Creating brand-new cloud infrastructure on day one is the easy part. Real engineering starts on day two: your company hands you thirty S3 buckets someone clicked together in the AWS Console three years ago, a teammate asks what attributes Terraform thinks a database has right now, and a provider API starts throwing a cryptic `403` error at 4 p.m. on a Friday.
 
-Below is a breakdown of the sub-objectives we will cover in this section: Feel free to jump to any section directly, but I recommend going through them in order for the best learning experience.
+Objective 7 gives you the three day-two maintenance skills Terraform Associate (004) tests:
 
-- [**Objective 7a:** Import existing infrastructure into your Terraform workspace](#objective-7a-import-existing-infrastructure-into-your-terraform-workspace)
-
-- [**Objective 7b:** Use the CLI to inspect state](#objective-7b-use-the-cli-to-inspect-state)
-
-- [**Objective 7c:** Describe when and how to use verbose logging](#objective-7c-describe-when-and-how-to-use-verbose-logging)
-
-- [**Objective 7: Quiz**](#objective-7-quiz)
-
-We'll examine each sub-objective with the full code explanations you've asked for, and then test your understanding with a comprehensive gauntlet.
+- [Objective 7a: Import existing infrastructure into your Terraform workspace](#objective-7a-import-existing-infrastructure-into-your-terraform-workspace)
+- [Objective 7b: Use the CLI to inspect state](#objective-7b-use-the-cli-to-inspect-state)
+- [Objective 7c: Describe when and how to use verbose logging](#objective-7c-describe-when-and-how-to-use-verbose-logging)
+- [How HashiCorp Can Test This](#how-hashicorp-can-test-this)
+- [Objective 7 Quiz: Maintaining Infrastructure](#objective-7-quiz-maintaining-infrastructure)
+- [Quick Revision Summary](#quick-revision-summary)
+- [Official References](#official-references)
 
 ---
 
 ## Objective 7a: Import existing infrastructure into your Terraform workspace
 
-*Source: [`Import Terraform configuration`](https://developer.hashicorp.com/terraform/tutorials/state/state-import), [`Import an existing resource`](https://developer.hashicorp.com/terraform/cli/v1.12.x/import/usage), [`Command: import`](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/import)*
+*Primary sources: [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import), [Generating Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import/generating-configuration), [Command: import (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/import)*
 
-### 7a.1: The Problem: Brownfield Deployments and the Need for Import
+### 7a.1: Brownfield Infrastructure and What Import Really Does
 
-Most organizations don't start with a greenfield Terraform deployment. They have existing infrastructure `EC2 instances`, `S3 buckets`, `databases` that was created manually through the AWS Console, CLI scripts, or other tools. Terraform knows nothing about these resources.
+Most teams do not start from a blank cloud account ("greenfield"). They inherit **brownfield** resources: servers, DNS zones, and buckets that were created manually or with older scripts. Rebuilding them from scratch would cause outages and data loss.
 
-Import is the process of bringing this existing "brownfield" infrastructure under Terraform management without destroying and recreating it.
+**Importing** tells Terraform: *"This resource already exists out in the world with ID `X`. Fetch its current attributes and write it into `terraform.tfstate` under address `Y` so you manage it going forward, without destroying or recreating it."*
 
-**What import does:** It writes the resource's real-world ID and attributes into your Terraform state file, creating a binding between a `resource` block in your configuration and an existing cloud resource. From that point forward, Terraform manages the resource as if it had created it.
+> **Check provider docs before trying to import!** Not every resource type implements import. Always scroll to the bottom of a resource's Terraform Registry page and check for an **`## Import`** section. For example, `hashicorp/local`'s `local_file` does **not** support import, whereas `hashicorp/random`'s `random_string` and `random_id` **do** officially support import!
 
-### 7a.2: The Configuration-Driven Import (Terraform 1.5+)
+### 7a.2: Configuration-Driven Import (`import` Block, Terraform 1.5+)
 
-The modern, recommended approach uses the `import` block. It's declarative, version-controlled, and integrates with the plan/apply workflow.
+Starting in **Terraform 1.5**, the recommended way to import resources is the declarative **`import` block**. Unlike the CLI command, `import` blocks live in your `.tf` files, show up during `terraform plan` for peer review, and execute during `terraform apply`.
 
-**Step 1: Write the destination resource block.**
-
-You must define the resource in your configuration **before** importing it. At minimum, the block needs the required arguments for that resource type. You don't need all the fancy settings—just enough that Terraform can plan against it after import.
+*Cloud snippet (`🧪 syntax-only` | Provider: `hashicorp/aws` | Auth: AWS credentials | Cost: none for importing an existing bucket | Cleanup: remove from state with `removed { destroy = false }` rather than `destroy` if keeping the bucket)*
 
 ```hcl
-# We'll import an existing S3 bucket that was created manually.
-# This is the "destination" resource that will represent it in Terraform.
-
+# 1. Declare the destination resource (or let -generate-config-out draft it first)
 resource "aws_s3_bucket" "legacy_assets" {
-  # 'bucket' is a required argument for aws_s3_bucket.
-  # The value MUST exactly match the existing bucket's name.
   bucket = "my-company-legacy-assets"
 }
-```
 
-**Explanation:**
-
-- `resource "aws_s3_bucket" "legacy_assets" {` Declares the resource block. `aws_s3_bucket` is the resource type from the AWS provider. `legacy_assets` is the local name you're giving it in Terraform. This local name can be anything you want; it doesn't need to match the real bucket name.
-- `bucket = "my-company-legacy-assets"` This is a required argument that tells the AWS provider which bucket to manage. The value must be exactly the name of the existing S3 bucket in AWS.
-
-**Step 2: Write the `import` block.**
-
-```hcl
-# The import block tells Terraform: "There's already an S3 bucket
-# with this ID in AWS. Please associate it with the resource block
-# I just defined so Terraform can start managing it."
-
+# 2. Declare the import block binding the existing cloud ID to the Terraform address
 import {
-  # 'id' is the cloud provider's unique identifier for the resource.
-  # For an S3 bucket, the identifier is simply the bucket name.
-  id = "my-company-legacy-assets"
-
-  # 'to' is the Terraform resource address to import into.
-  # It follows the format: RESOURCE_TYPE.LOCAL_NAME
   to = aws_s3_bucket.legacy_assets
+  id = "my-company-legacy-assets"
 }
 ```
 
-**Explanation:**
+#### Generating Starter Configuration (`-generate-config-out`, Terraform 1.5+)
 
-- `import {` Declares an import block. You can have multiple `import` blocks per configuration, one for each resource you're importing.
-- `id = "my-company-legacy-assets"` The identifier that the cloud provider uses to uniquely locate this resource. For `aws_s3_bucket`, the identifier is the bucket name. For `aws_instance`, it would be the instance ID (`i-12345`). For `aws_vpc`, it's the VPC ID (`vpc-abc123`). This is provider-specific; always check the provider documentation for the correct ID format.
-- `to = aws_s3_bucket.legacy_assets` The destination resource address. This must exactly match the resource type and local name you defined in Step 1. Terraform will bind the existing resource to this address in the state file.
-
-**Step 3: Run `terraform plan`.**
-
-```bash
-terraform plan
-```
-
-Terraform will read the `import` block, query AWS for the bucket's current attributes, and show you that it will import the resource. It will also show any configuration attributes it will update after import (e.g., if your `resource` block has additional settings that differ from the actual bucket).
-
-**Step 4: Optionally generate configuration.**
-
-If you're importing a complex resource and don't know all its current attributes, you can ask Terraform to generate the full configuration for you:
+What if you are importing a massive RDS database with 40 arguments and do not want to type every argument by hand? Write **only** the `import` block (without writing the `resource` block yet) and run:
 
 ```bash
 terraform plan -generate-config-out=generated.tf
 ```
 
-This creates a file `generated.tf` with all the resource's arguments filled in based on its actual state. You can then review this file, keep what you need, remove what you don't, and move the relevant parts into your main configuration.
+Terraform queries the provider API for the existing resource's current settings and writes a starter `resource` block into `generated.tf`.
 
-**Step 5: Run `terraform apply`.**
+> **Critical rule:** Treat `generated.tf` as a **first draft**, never final production code! Terraform dumps defaults, computed values, and hardcoded literals into the generated file, and it cannot infer your variable references or dependencies. Always review, prune unnecessary defaults, refactor hardcoded values into variables/references, and confirm `terraform plan` shows a clean import (`0 to destroy`) before running `terraform apply`.
 
-```bash
-terraform apply
-```
+#### Bulk Imports with `for_each` (Terraform 1.7+) and Indexed Targets
 
-Terraform imports the resource into the state file. From this point forward, Terraform manages the bucket as if it created it.
-
-**Step 6: (Optional) Remove the `import` block.**
-
-Once the import is complete and the resource is in state, the `import` block has done its job. You can remove it or keep it as a historical record of where the resource came from. The block is idempotent, if you run `apply` again with the block still present, Terraform sees the resource is already in state and does nothing.
-
----
-
-### 7a.3: Importing Resources with `for_each` or `count`
-
-You can import multiple instances of a resource using `for_each` or `count` in the import block.
+- To import into a resource using `count`, target its numeric index in `to` (for example, `to = aws_instance.web[0]`).
+- To import multiple instances cleanly in **Terraform 1.7+**, use **`for_each`** directly inside the `import` block:
 
 ```hcl
-# Import multiple EC2 instances using for_each.
-# Assume we have three instances: i-abc, i-def, i-ghi.
-
-resource "aws_instance" "legacy_servers" {
-  for_each = {
-    "web"   = "i-abc123"
-    "api"   = "i-def456"
-    "worker" = "i-ghi789"
+locals {
+  legacy_instances = {
+    web = "i-0123456789abcdef0"
+    api = "i-0fedcba9876543210"
   }
-
-  ami           = "ami-12345"
-  instance_type = "t3.micro"
 }
 
 import {
-  for_each = {
-    "web"   = "i-abc123"
-    "api"   = "i-def456"
-    "worker" = "i-ghi789"
-  }
-
-  id = each.value       # The instance ID from the map
-  to = aws_instance.legacy_servers[each.key]  # The resource instance address
+  for_each = local.legacy_instances
+  to       = aws_instance.legacy[each.key]
+  id       = each.value
 }
 ```
 
-**Explanation:**
+- You can also import directly into a **child module** by setting `to = module.network.aws_vpc.main`.
+- Once `terraform apply` finishes importing, the `import` block is idempotent (re-running `apply` does nothing), and you can cleanly delete the `import` block from your `.tf` files while Terraform continues managing the resource normally.
 
-- `for_each = { ... }` Defines a map where keys are the Terraform instance keys (`web`, `api`, `worker`) and values are the cloud identifiers (`i-abc123`, etc.).
-- `id = each.value` For each iteration, sets the import ID to the cloud resource identifier.
-- `to = aws_instance.legacy_servers[each.key]` Specifies the exact resource instance address using the `each.key` as the index.
+### 7a.3: The `terraform import` CLI Command (Supported Alternative)
 
----
-
-### 7a.4: The Legacy `terraform import` Command (Pre-1.5)
-
-Before the `import` block existed, you had to use the CLI command:
+Terraform's **`terraform import`** CLI command is **still supported** in Terraform 1.12 (it has **not** been removed or deprecated; the `import` block is simply the declarative, plan-integrated alternative).
 
 ```bash
+# Format: terraform import <RESOURCE_ADDRESS> <PROVIDER_RESOURCE_ID>
 terraform import aws_s3_bucket.legacy_assets my-company-legacy-assets
 ```
 
-**Format:** `terraform import RESOURCE_ADDRESS CLOUD_ID`
+Unlike the `import` block, `terraform import` mutates the state file **immediately** without a `plan` preview and **never generates configuration**; you must write the matching `resource` block manually before running it.
 
-This command directly writes the resource into the state file. It does **not** generate or validate any configuration. You must manually write the matching `resource` block afterward. There is no plan step, no review, it's immediate and irreversible on the state file.
+### 7a.4: `terraform import` Command vs `import` Block
 
-**The exam may still reference `terraform import` command syntax, but the `import` block is the modern best practice.**
+| Dimension | `terraform import` CLI Command | `import {}` Block (Terraform 1.5+) |
+|---|---|---|
+| **Status in Terraform 1.12** | Supported imperative CLI command | Recommended declarative configuration block |
+| **Workflow integration** | Modifies state immediately (no `plan` preview) | Previewed in `terraform plan`, executed in `terraform apply` |
+| **Version-controlled & PR-reviewable?** | No (one-off terminal command) | **Yes** (lives in `.tf` files, safe for CI/CD and HCP Terraform) |
+| **Config generation (`-generate-config-out`)** | Not supported (must write `resource` block manually first) | **Supported** via `terraform plan -generate-config-out=file.tf` (review before applying) |
+| **Multiple resources at once** | One resource per command invocation | Multiple `import` blocks or `for_each` (Terraform 1.7+) in a single run |
+| **Child module target support** | Yes (`module.net.aws_vpc.main`) | Yes (`to = module.net.aws_vpc.main`) |
 
----
+### 7a.5: Key Limitations of Importing
 
-### 7a.5: Important Limitations of Import
+No matter which method you choose, importing has real limits:
 
-The official study guide lists these critical limitations:
+1. **No automatic dependencies or relationships:** Importing an EC2 instance and a security group does not wire `vpc_security_group_ids = [aws_security_group.web.id]` for you; you must connect references manually.
+2. **Reads current state only:** Terraform cannot know why an old resource was configured a certain way or whether it is healthy.
+3. **Not all resource types support import:** Always check the provider's Registry documentation for an `Import` section.
+4. **Generated config needs human cleanup:** `-generate-config-out` includes defaults and sometimes unmanageable attributes that can trigger unexpected replacements if you apply blindly.
 
-1. **Import reads the current state reported by the provider.** It cannot determine the intent, health, or history of the resource.
-2. **Import does not generate resource relationships.** If your S3 bucket has lifecycle policies, event notifications, or depends on other resources, the `import` block doesn't capture these dependencies. You must manually add those relationships in your configuration.
-3. **Import does not detect which arguments you can omit.** The generated configuration includes every possible argument, including defaults and empty values. You must prune the generated configuration.
-4. **Not all resources support import.** Check the provider documentation for each resource type.
-5. **Import does not guarantee Terraform can manage all aspects of the resource.** Some resources created externally may have configurations that Terraform cannot update without recreation.
+### 7a.6: Hands-On Lab: Configuration-Driven Import with `hashicorp/random`
 
----
+**Runnable example:** [`examples/07a-import-block/`](./examples/07a-import-block/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
 
-### 7a.6: Hands-On Lab: Configuration-Driven Import with Local Provider
+Because `hashicorp/random`'s `random_string` resource officially implements `ImportState` (documented on the Terraform Registry), we can run a **100% real, working declarative `import` block right on your laptop** with zero cloud credentials!
 
-We'll simulate importing an existing file that was created outside Terraform.
-
-**Directory:** `obj7a-lab`
-
-**Step 1: Create a file outside Terraform.**
-
-```bash
-# Simulate manually creating a "cloud resource"
-echo "This file was created manually, outside Terraform." > manual-resource.txt
-```
-
-**Step 2: Write the Terraform configuration.**
-```hcl
-# main.tf
-terraform {
-  required_providers {
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.5"
-    }
-  }
-}
-
-# Define the resource we want to import the existing file into.
-# The 'filename' argument must match the existing file's path.
-resource "local_file" "imported_file" {
-  filename = "${path.module}/manual-resource.txt"
-  # 'content' will be overwritten to match the current file content after import
-}
-
-# The import block tells Terraform to find the existing file and bind it.
-import {
-  # For the local provider, the file's ID is its SHA256 checksum.
-  # We provide the file path as the identifier—the provider knows how to resolve it.
-  id = "${path.module}/manual-resource.txt"
-  to = local_file.imported_file
-}
-```
-
-**Line-by-line:**
-
-- `import {` Declares the import block for this resource.
-- `id = "${path.module}/manual-resource.txt"` The identifier. For `local_file`, the `id` is the SHA256 hash of the file content. However, the import process accepts the file path as the identifier and computes the hash internally. `${path.module}` is a built-in value that evaluates to the absolute path of the directory containing the module where this expression appears.
-- `to = local_file.imported_file` Ties the import to the `resource "local_file" "imported_file"` block we defined.
-
-**Step 3: Run the import workflow.**
-
-```bash
-terraform init
-terraform plan
-# Observe that Terraform will import the file and then show that 'content' will be set to the actual file content.
-
-terraform apply
-# Terraform imports the file into state. The file content in state will match the file on disk.
-```
-
-**Step 4: Verify.**
-```bash
-terraform state show local_file.imported_file
-# Shows the resource with the imported attributes.
-```
-
-**Step 5: Clean up.**
-```bash
-# Optionally remove the import block from main.tf (it's idempotent, but clean code is better)
-# Now Terraform manages the file. Any changes you make to the file will be detected.
-```
----
-
-### 7a.7: Mini-Quiz for 7a
-
-1. True/False: After running `terraform import aws_instance.web i-12345`, the matching `resource` block is automatically generated in your configuration.
-2. Multiple Choice: In an `import` block, what does the `id` argument represent?
-   A. The Terraform resource address.
-   B. The local name of the resource in the configuration.
-   C. The cloud provider's unique identifier for the existing resource.
-   D. The state file serial number.
-3. Multiple Answer: Which of the following are limitations of `terraform import`? (Select TWO)
-   A. It cannot import resources that use `for_each`.
-   B. It does not generate resource dependency relationships.
-   C. It cannot import resources created by another IaC tool.
-   D. Not all resource types support import.
-
-<details>
-<summary>Show Answers</summary>
-
-1. False - The `terraform import` command does not generate any configuration. You must manually write the matching `resource` block after the import. The `import` block in Terraform 1.5+ is the modern way to handle imports, but it also requires you to define the resource block first.
-2. C - The `id` argument in an `import` block is the cloud provider's unique identifier for the existing resource. This is how Terraform locates the resource to import it into state.
-3. B, D - `terraform import` does not generate resource dependency relationships (B), and not all resource types support import (D). `terraform import` can be used with resources that use `for_each` or `count` if you structure the import correctly.
-
-</details>
-
-
-## Objective 7b: Use the CLI to inspect state
-
-*Source: [`Manage resources in Terraform state`](https://developer.hashicorp.com/terraform/tutorials/state/state-cli), [`terraform state command`](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state)*
-
-### 7b.1: State Inspection Commands Overview
-
-The Terraform CLI provides a suite of subcommands under `terraform state` for inspecting and manipulating the state file without directly editing the JSON. These commands are your primary debugging tools.
-
-### 7b.2: `terraform state list`
-
-Lists all resource addresses in the state file.
-
-```bash
-terraform state list
-```
-**Output example:**
-```
-random_pet.server
-local_file.config
-module.vpc.aws_vpc.main
-module.vpc.aws_subnet.public[0]
-module.vpc.aws_subnet.public[1]
-data.aws_ami.ubuntu
-```
-
-**Key points:**
-
-- Resources are listed in module depth order, then alphabetically.
-- Resources with `count` or `for_each` show their instance index (`[0]`, `[1]`, `["key"]`).
-- Data sources that are cached in state also appear (prefixed with `data.`).
-- Modules are prefixed with `module.MODULE_NAME.`
-
-**Filtering:**
-```bash
-# List only resources in the vpc module
-terraform state list module.vpc.*
-
-# List only aws_instance resources
-terraform state list aws_instance.*
-
-# List a specific named resource
-terraform state list aws_instance.web
-```
----
-
-### 7b.3: `terraform state show`
-
-Displays the full attributes of a single resource from the state file.
-
-```bash
-terraform state show local_file.config
-```
-
-**Output example:**
-```
-# local_file.config:
-resource "local_file" "config" {
-    content              = "Hello, Terraform!"
-    content_base64sha256 = "abc123..."
-    content_base64sha512 = "def456..."
-    content_md5          = "ghi789..."
-    content_sha1         = "jkl012..."
-    content_sha256       = "mno345..."
-    content_sha512       = "pqr678..."
-    directory_permission = "0777"
-    file_permission      = "0777"
-    filename             = "./config.txt"
-    id                   = "abc123def456ghi789"
-}
-```
-
-**Use cases:**
-
-- Quickly check the current value of a resource attribute without opening the JSON.
-- Verify that the state reflects what you expect after an import.
-- Debug why a resource is being recreated: check if its computed attributes differ from what's in state.
-
-### 7b.4: `terraform show`
-
-Display the entire state in human-readable format (or JSON with `-json`).
-
-```bash
-# Human-readable output of the entire state
-terraform show
-
-# JSON output for scripting
-terraform show -json
-```
-
-**JSON output is useful for:**
-
-- Integrating with external tools.
-- Parsing resource attributes programmatically.
-- Comparing state between environments.
-
-### 7b.4a: Scripting with `terraform show -json`
-
-`terraform show -json` produces a machine-friendly JSON representation of the state which is useful for automation. Example: extract all `aws_s3_bucket` names with `jq`:
-
-```bash
-terraform show -json | jq -r '.values.root_module.resources[] | select(.type=="aws_s3_bucket") | .values.bucket'
-```
-
-Note: the JSON schema may change between Terraform versions; pin your Terraform version in CI when relying on this output.
-
-### 7b.5: `terraform state pull` and `terraform state push`
-
-These commands interact directly with the configured backend to download or upload state.
-
-```bash
-# Download the current state from the remote backend and output as JSON to stdout
-terraform state pull > current-state.json
-```
-
-```bash
-# Upload a state file to the remote backend (EXTREMELY DANGEROUS)
-terraform state push current-state.json
-```
-
-**Warnings from the study guide:**
-
-- `terraform state push` will overwrite the remote state. Terraform protects against accidental push by checking the `lineage` and `serial` values.
-- If the `serial` in the pushed state is lower than the current remote state, Terraform rejects the push (because the remote state has changed since you pulled).
-- Use `-force` to bypass these protections only if you are absolutely certain.
-- Always back up the remote state before pushing.
-
----
-
-### 7b.6: Practical CLI patterns and CI examples
-
-This section collects common command patterns, flags, and CI-friendly examples to help you operate Terraform safely in production.
-
-Key patterns:
-
-- Create and save a plan for review or CI-driven apply:
-
-```bash
-terraform plan -out=tfplan
-# Save machine-readable plan for auditing
-terraform show -json tfplan > tfplan.json
-```
-
-- Apply a previously saved plan (CI or manual approval):
-
-```bash
-terraform apply "tfplan"
-```
-
-- Use `-detailed-exitcode` in CI to detect changes without failing on "no changes":
-
-```bash
-terraform plan -detailed-exitcode -out=tfplan || PLAN_EXIT=$?
-if [ "$PLAN_EXIT" -eq 2 ]; then
-  echo "Changes detected"
-  # Optionally fail the pipeline or post a message to PR
-fi
-```
-
-- Formatting and validation gates (pre-merge):
-
-```bash
-terraform fmt -check -recursive
-terraform validate
-```
-
-- Produce JSON state for automated checks and drift detection:
-
-```bash
-terraform show -json > state.json
-jq -r '.values.root_module.resources[] | select(.type=="aws_instance") | .address' state.json
-```
-
-CI workflow example (simplified):
-
-1. `terraform fmt -check -recursive`
-2. `terraform init -input=false`
-3. `terraform validate`
-4. `terraform plan -detailed-exitcode -out=tfplan`
-5. If changes, optionally require manual approval then `terraform apply tfplan`
-
-- Notes & best practices:
-
-- For a concise command reference and CI examples, see the CLI appendix: [CLI-Appendix.md](CLI-Appendix.md).
-
-- Pin Terraform version in CI to ensure consistent `show -json` output.
-- Always run `terraform init` early in CI to download providers and set up the backend.
-- Store credentials in secure variables (CI secrets) and prefer short-lived or role-based credentials.
-- Limit `terraform state push` usage; prefer `terraform import` / `state mv` for controlled edits.
-
-
-### 7b.7: Hands-On Lab: State Inspection
-
-We'll use the state file from any previous lab (e.g., the `obj6d-lab` or create a quick one).
-
-**Directory:** `obj7b-lab`
-
-**File: `main.tf`**
-```hcl
-terraform {
-  required_providers {
-    random = { source = "hashicorp/random", version = "~> 3.6" }
-    local  = { source = "hashicorp/local", version = "~> 2.5" }
-  }
-}
-
-resource "random_pet" "demo" {
-  length = 2
-}
-
-resource "local_file" "log" {
-  filename = "${path.module}/${random_pet.demo.id}.log"
-  content  = "Log for ${random_pet.demo.id}"
-}
-```
+Inspect [`main.tf`](./examples/07a-import-block/main.tf). It imports an existing 14-character identifier (`"legacy-app-001"`) into `random_string.legacy_token`.
 
 **Steps:**
 
-1. `terraform init && terraform apply -auto-approve`
-2. Run `terraform state list` to see both resources.
-3. Run `terraform state show random_pet.demo` to see its attributes.
-4. Run `terraform show` to see the full state in human-readable format.
-5. Run `terraform state pull > state-backup.json` to save a copy of the state.
-6. Run `terraform state show local_file.log` to see the filename and content.
+1. Initialize and preview the import plan:
+   ```bash
+   cd examples/07a-import-block
+   terraform init
+   terraform plan
+   ```
+   Look at the summary line:
+   `Plan: 1 to import, 0 to add, 0 to change, 0 to destroy.`
+2. Execute the import:
+   ```bash
+   terraform apply -auto-approve
+   ```
+   Terraform prints `Apply complete! Resources: 1 imported, 0 added, 0 changed, 0 destroyed.` and outputs `imported_token = "legacy-app-001"`.
+3. Inspect the imported resource in state:
+   ```bash
+   terraform state show random_string.legacy_token
+   ```
+4. *(Optional `-generate-config-out` drill)* Run `terraform destroy -auto-approve`, temporarily comment out the `resource "random_string" "legacy_token" { ... }` and `output` blocks (keeping ONLY the `import` block), and run `terraform plan -generate-config-out=generated.tf`. Open `generated.tf` to see how Terraform drafts the resource block automatically! Delete `generated.tf`, restore `main.tf`, and clean up with `terraform destroy -auto-approve`.
 
-### 7b.8: Mini-Quiz for 7b
+### 7a.7: Mini-Quiz: Importing Existing Infrastructure
 
-1. True/False: `terraform state list` shows only managed resources; data sources are excluded.
-2. Multiple Choice: Which command would you use to see the detailed attributes of a specific resource from the state file?
-   A. `terraform plan`
-   B. `terraform state list`
-   C. `terraform state show`
-   D. `terraform output`
-3. True/False: `terraform state push` will unconditionally overwrite the remote state without any safety checks.
+#### Question O7-MQ01 (`7a` | `true-false`)
+True or False: Running the CLI command `terraform import aws_instance.web i-12345` automatically generates the matching `resource "aws_instance" "web"` block in your `.tf` files.
+
+#### Question O7-MQ02 (`7a` | `single`)
+Inside an `import` block, what does the `id` argument specify?
+- A. The Terraform resource address (`aws_instance.web`)
+- B. The local name of the resource block in HCL
+- C. The cloud or provider's unique identifier for the existing resource
+- D. The state file's `serial` number
+
+#### Question O7-MQ03 (`7a` | `multi(2)`)
+Which TWO statements accurately describe limitations of importing resources in Terraform? (Select TWO)
+- A. Importing cannot target resources configured with `for_each`.
+- B. Importing does not automatically discover and write dependency relationships between resources.
+- C. Importing cannot bring resources created manually in a cloud console under Terraform management.
+- D. Not every provider resource type supports import.
 
 <details>
-<summary>Show Answers</summary>
+<summary>Show Answers (7a Mini-Quiz)</summary>
 
-1. False - `terraform state list` will include cached data sources if they are present in the state; it is not limited to only managed resources.
-2. C - `terraform state show` displays detailed attributes for a single resource from the state file.
-3. False - `terraform state push` has safety checks (it validates `lineage` and `serial`) and will not unconditionally overwrite the remote state without explicit force.
+- **O7-MQ01: False**
+  - **Explanation:** The `terraform import` CLI command only writes the resource into `terraform.tfstate`; it never writes `.tf` configuration for you. To generate starter configuration automatically, use a declarative `import` block (1.5+) with `terraform plan -generate-config-out=file.tf` (and remember to review the generated file).
+  - **Source:** [Command: import (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/import)
+
+- **O7-MQ02: C (The provider's unique identifier for the existing resource)**
+  - **Explanation:** In an `import` block, `id` is the real-world identifier the provider expects (like `i-12345` for an EC2 instance or the bucket name for S3), while `to` is the Terraform resource address (**A**).
+  - **Source:** [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
+
+- **O7-MQ03: B, D**
+  - **Explanation:** Importing never automatically wires up references/dependencies between resources (**B**), and some provider resources do not implement `ImportState` at all (**D**). You *can* import into `for_each` instances (**A** is false), and bringing manually created console resources under management (**C**) is literally the main purpose of import!
+  - **Source:** [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
 
 </details>
+
+---
+
+## Objective 7b: Use the CLI to inspect state
+
+*Primary sources: [Command: state (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state), [Command: show (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/show), [JSON Output Format (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/json-format)*
+
+When you need to answer *"what is Terraform tracking right now, and what exact attributes did AWS return?"*, never dig through remote storage buckets manually. Use Terraform's built-in state inspection CLI commands.
+
+*(For mutating state commands like `state mv`/`state rm`/`state push` and declarative `moved` [1.1+] and `removed` [1.7+] refactoring blocks, see [Objective 6d](./06-Terraform-state-management.md#objective-6d-manage-resource-drift-and-terraform-state).)*
+
+### 7b.1: Core State Inspection Commands
+
+1. **`terraform state list [address_filter]`**
+   - Lists every resource address currently tracked in state (including `count`/`for_each` indices, child module prefixes like `module.vpc.aws_subnet.public[0]`, and cached `data.*` sources).
+   - Supports filtering: `terraform state list module.vpc` or `terraform state list aws_instance.web`.
+2. **`terraform state show <RESOURCE_ADDRESS>`**
+   - Prints every attribute recorded in state for a **single** managed resource or cached data source (for example, `terraform state show local_file.log` or `terraform state show data.aws_ami.ubuntu`).
+   - Great for verifying imported attributes or debugging why a plan sees a diff.
+3. **`terraform show` and `terraform show -json`**
+   - Without a file argument, `terraform show` renders the **entire current state** in human-readable form. Pass a saved plan file (`terraform show tfplan`) to inspect a binary execution plan instead.
+   - Adding **`-json`** outputs a **documented, versioned JSON schema** (carrying a `format_version` field, such as `"1.0"`) explicitly intended for external tooling, policy checks, and CI scripts:
+     ```bash
+     terraform show -json | jq -r '.values.root_module.resources[] | select(.type=="aws_s3_bucket") | .values.bucket'
+     ```
+   - *(Exam contrast: `terraform show -json` IS a documented, versioned machine-readable format for external tools. By contrast, `TF_LOG=JSON` in Objective 7c is an unstable internal debug-log format!)*
+4. **`terraform state pull` and `terraform state push`**
+   - `terraform state pull` downloads the raw remote state JSON to stdout (handy for taking a backup before risky maintenance: `terraform state pull > backup.tfstate`).
+   - `terraform state push <file>` overwrites remote state. It refuses to overwrite if `lineage` does not match or `serial` is not newer, unless you dangerously bypass those checks with `-force`.
+
+### 7b.2: Safe CI Plan-Check Pattern (`-detailed-exitcode`)
+
+In CI/CD drift-detection jobs, `terraform plan -detailed-exitcode` returns `0` (no changes), `1` (error), or `2` (changes detected). Notice a classic Bash pitfall: if you use `|| PLAN_EXIT=$?` without initializing `PLAN_EXIT=0` first, an exit code of `0` leaves `PLAN_EXIT` empty and crashes `[ "$PLAN_EXIT" -eq 2 ]`! Always initialize `PLAN_EXIT=0` first:
+
+```bash
+PLAN_EXIT=0
+terraform plan -detailed-exitcode -out=tfplan || PLAN_EXIT=$?
+
+if [ "$PLAN_EXIT" -eq 2 ]; then
+  echo "Changes or drift detected."
+elif [ "$PLAN_EXIT" -ne 0 ]; then
+  echo "Terraform plan failed with exit code $PLAN_EXIT."
+  exit "$PLAN_EXIT"
+fi
+```
+
+### 7b.3: Hands-On Lab: Inspecting State with the CLI
+
+**Runnable example:** [`examples/07b-state-inspection/`](./examples/07b-state-inspection/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
+
+Inspect [`main.tf`](./examples/07b-state-inspection/main.tf) and run each inspection command:
+
+```bash
+cd examples/07b-state-inspection
+terraform init
+terraform apply -auto-approve
+
+terraform state list
+terraform state show random_pet.demo
+terraform state show local_file.log
+terraform show
+terraform show -json | head -n 20
+terraform state pull > state-backup.json
+```
+
+When finished, remove `state-backup.json` and run `terraform destroy -auto-approve`.
+
+### 7b.4: Mini-Quiz: Inspecting State via CLI
+
+#### Question O7-MQ04 (`7b` | `true-false`)
+True or False: `terraform state list` displays only managed `resource` blocks and never displays `data` sources.
+
+#### Question O7-MQ05 (`7b` | `single`)
+Which command displays all recorded attributes for a single specific resource in Terraform state?
+- A. `terraform plan`
+- B. `terraform state list`
+- C. `terraform state show`
+- D. `terraform output`
+
+#### Question O7-MQ06 (`7b` | `true-false`)
+True or False: `terraform state push` unconditionally overwrites the remote state file with zero safety checks by default.
+
+<details>
+<summary>Show Answers (7b Mini-Quiz)</summary>
+
+- **O7-MQ04: False**
+  - **Explanation:** `terraform state list` displays every managed resource AND any cached `data` source stored in state (prefixed with `data.`).
+  - **Source:** [Command: state list (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/list)
+
+- **O7-MQ05: C (`terraform state show`)**
+  - **Explanation:** `terraform state show <address>` prints all attributes of one specific resource from state. `state list` (**B**) prints addresses only, `plan` (**A**) computes diffs, and `output` (**D**) prints root outputs only.
+  - **Source:** [Command: state show (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/show)
+
+- **O7-MQ06: False**
+  - **Explanation:** By default, `terraform state push` checks `lineage` and `serial` and refuses to overwrite if the ancestry differs or the pushed state is older than remote state (bypassing those guards requires `-force`).
+  - **Source:** [Command: state push (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/push)
+
+</details>
+
+---
 
 ## Objective 7c: Describe when and how to use verbose logging
 
-*Source: [`Debugging Terraform`](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging), [`Enable Terraform logs`](https://developer.hashicorp.com/terraform/tutorials/configuration-language/troubleshooting-workflow#enable-terraform-logging)*
+*Primary sources: [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging), [Troubleshooting Workflow](https://developer.hashicorp.com/terraform/tutorials/configuration-language/troubleshooting-workflow)*
 
-### 7c.1: The Problem: When Terraform Fails, You Need More Information
+Sometimes a provider returns a vague error like `400 Bad Request` or a plan proposes an unexpected replacement and you need to see the exact internal graph walk or HTTP call behind the scenes. Terraform controls diagnostic logging entirely through **environment variables**.
 
-When Terraform behaves unexpectedly, a plan shows changes it shouldn't, an apply fails with a cryptic error, a provider returns an API error, you need more information than the CLI provides by default. Terraform has a comprehensive logging system that can be enabled via environment variables.
+### 7c.1: The Four Official Logging Environment Variables
 
-### 7c.2: Core Terraform Logging (`TF_LOG`)
+| Environment Variable | What It Controls | Example |
+|---|---|---|
+| **`TF_LOG`** | Sets the global log verbosity for **both** Terraform Core and all provider plugins | `export TF_LOG=TRACE` |
+| **`TF_LOG_CORE`** | Sets log verbosity for **Terraform Core only** (graph building, state handling, planning), keeping providers quiet | `export TF_LOG_CORE=DEBUG` |
+| **`TF_LOG_PROVIDER`** | Sets log verbosity for **all provider plugins only** (API calls, SDK internals), keeping Core quiet | `export TF_LOG_PROVIDER=TRACE` |
+| **`TF_LOG_PATH`** | Redirects logs to a file instead of printing to `stderr` (creates or appends). **Must be paired with a log-level variable (`TF_LOG`, `TF_LOG_CORE`, or `TF_LOG_PROVIDER`) or nothing is written!** | `export TF_LOG_PATH=./terraform.log` |
 
-The primary environment variable is `TF_LOG`. It controls the verbosity of Terraform's own logs.
+### 7c.2: Valid Log Levels (Most Verbose -> Least Verbose)
 
-```bash
-# Enable Terraform core logging at DEBUG level
-export TF_LOG=DEBUG
-```
+Memorize these exact **5** log levels in order from loudest to quietest:
 
-**Log Levels (in order of decreasing verbosity):**
+1. **`TRACE`** (most verbose): Every internal graph step, gRPC call, and provider HTTP detail. **Recommended level for GitHub bug reports.**
+2. **`DEBUG`**: Detailed operational trace useful for day-to-day troubleshooting.
+3. **`INFO`**: High-level lifecycle progress messages.
+4. **`WARN`**: Non-fatal warnings (good conservative choice if you log routine CI runs).
+5. **`ERROR`**: Only fatal errors that stop execution.
 
-| Level | Description |
-|-------|-------------|
-| `TRACE` | Most verbose. Shows every internal operation, graph walk, RPC call. |
-| `DEBUG` | Detailed operational information. Useful for debugging configuration behavior. |
-| `INFO` | General operational messages. Good for understanding high-level flow. |
-| `WARN` | Warning messages that don't stop operation. |
-| `ERROR` | Only error messages that cause operation failure. |
+*(Watch out for fake exam distractors like `VERBOSE`, `ALL`, `CRITICAL`, or `FATAL`: none of those are valid `TF_LOG` levels!)*
 
-**Setting the log path:**
-```bash
-export TF_LOG_PATH=terraform.log
-```
-This redirects all logs to a file instead of `stderr`. The file will be created or appended in the current working directory.
+You can also set **`TF_LOG=JSON`** to emit JSON-formatted log lines at `TRACE` level for log parsers. **Exam note:** Unlike `terraform show -json`, the `TF_LOG=JSON` internal log format is **NOT a stable interface** and may change between Terraform releases.
 
-**Example session:**
-```bash
-export TF_LOG=TRACE
-export TF_LOG_PATH=debug-apply.log
-terraform apply
-# After completion, review debug-apply.log for detailed information
-```
+### 7c.3: Critical Security Warning: Secrets in Debug Logs!
 
-### 7c.3: Provider-Specific Logging
+> **WARNING: Verbose logs can leak credentials and secrets!**
+> Running `TF_LOG=TRACE` or `TF_LOG=DEBUG` causes provider plugins to log raw HTTP requests, headers, API tokens, and sensitive resource payloads.
+> - **Never** leave `TF_LOG=TRACE` or `DEBUG` enabled permanently in production CI/CD pipelines.
+> - **Always** scrub log files before attaching them to GitHub issues or support tickets.
+> - If you capture verbose logs in a production environment, restrict access to the log file, delete it promptly after debugging, and **rotate any exposed credentials**.
+> - Remember to run `unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH` in your shell once you finish troubleshooting!
 
-You can enable logging only for provider plugins, separate from Terraform Core:
+### 7c.4: Hands-On Lab: Capturing and Inspecting Verbose Logs
 
-```bash
-# Only log provider operations, not core Terraform internals
-export TF_LOG_PROVIDER=TRACE
-```
+**Runnable example:** [`examples/07c-verbose-logging/`](./examples/07c-verbose-logging/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
 
-This is useful when you suspect a bug in a specific provider but want to avoid the noise from core logging.
-
-You can also target specific providers by combining `TF_LOG_PROVIDER` with a specific provider log level:
+Inspect [`main.tf`](./examples/07c-verbose-logging/main.tf) and capture a real trace log locally:
 
 ```bash
-# Only debug the AWS provider
-export TF_LOG=INFO                      # Core at INFO level
-export TF_LOG_PROVIDER_AWS=TRACE        # AWS provider at TRACE level
-```
----
-
-### 7c.4: When to Use Logging
-
-**Production debugging:**
-
-- An `apply` fails with an API error from a cloud provider. Enable `TF_LOG=DEBUG` and re-run to see the exact API request and response.
-- A plan shows unexpected resource recreation. Enable `TF_LOG=TRACE` to trace the dependency graph and state refresh logic.
-
-**Bug reporting:**
-
-- When filing a GitHub issue for Terraform Core or a provider, always include `TRACE`-level logs.
-- The study guide recommends using `TF_LOG=TRACE` for bug reports because it provides the highest level of detail for developers.
-
-**CI/CD pipelines:**
-
-- Set `TF_LOG=WARN` for routine runs to catch any unexpected behaviors without overwhelming the log output.
-- Set `TF_LOG_PATH` to capture logs for post-mortem analysis.
-
-### 7c.5: Logging Format
-
-By default, logs are formatted as human-readable text lines. For machine consumption, set:
-
-```bash
-export TF_LOG=JSON
-```
-
-This produces JSON-encoded log lines at the `TRACE` level or higher, suitable for parsing by log aggregation tools.
-
-**Warning from the study guide:** The JSON encoding format is **not a stable interface**. It may change between Terraform versions. Only use it for tooling that you maintain and update alongside Terraform.
-
-### 7c.6: Other Debugging Environment Variables
-
-- `TF_LOG_CORE`: Enables logging only for Terraform Core (the orchestration layer).
-- `TF_LOG_PROVIDER`: Enables logging only for all providers.
-- `TF_LOG_PROVIDER_<PROVIDER_NAME>`: Enables logging for a specific provider (e.g., `TF_LOG_PROVIDER_AWS`).
-
----
-
-### 7c.7: Hands-On Lab: Enable Logging
-
-We'll enable logging for a simple operation and inspect the output.
-
-**Directory:** `obj7c-lab`
-
-**Step 1: Create a simple configuration.**
-
-```hcl
-# main.tf
-resource "local_file" "test" {
-  filename = "${path.module}/log-test.txt"
-  content  = "Testing logging."
-}
-```
-
-**Step 2: Enable logging and run apply.**
-
-```bash
+cd examples/07c-verbose-logging
 terraform init
 
-# Set environment variables for verbose logging
+# Enable TRACE logging to a file for this single run
 export TF_LOG=TRACE
 export TF_LOG_PATH=apply-trace.log
-
 terraform apply -auto-approve
+
+# Inspect the first 25 lines and total line count
+wc -l apply-trace.log
+head -n 25 apply-trace.log
+
+# Always disable logging and clean up sensitive trace files afterwards!
+unset TF_LOG TF_LOG_PATH
+rm -f apply-trace.log
+terraform destroy -auto-approve
 ```
 
-**Step 3: Inspect the log file.**
+*(Try also testing `TF_LOG_PROVIDER=DEBUG` vs `TF_LOG_CORE=INFO` to see how Terraform isolates provider logs from Core logs!)*
 
-```bash
-cat apply-trace.log | head -50
-```
+### 7c.5: Mini-Quiz: Verbose Logging
 
-You'll see detailed entries about:
+#### Question O7-MQ07 (`7c` | `true-false`)
+True or False: Setting `TF_LOG=INFO` produces more detailed diagnostic output than `TF_LOG=TRACE`.
 
-- Provider initialization
-- State file reading
-- Plan generation
-- Resource creation
-- State writing
+#### Question O7-MQ08 (`7c` | `single`)
+Which environment variable directs Terraform's diagnostic logs to a file instead of printing them to `stderr`?
+- A. `TF_LOG_FILE`
+- B. `TF_LOG_PATH`
+- C. `TF_DEBUG_PATH`
+- D. `TF_LOG_OUTPUT`
 
-**Step 4: Disable logging.**
-
-```bash
-unset TF_LOG
-unset TF_LOG_PATH
-```
-
-### 7c.8: Mini-Quiz for 7c
-
-1. True/False: Setting `TF_LOG=INFO` provides more verbose output than `TF_LOG=TRACE`.
-2. Multiple Choice: Which environment variable would you set to capture Terraform logs to a file instead of the terminal?
-   A. `TF_LOG_FILE`
-   B. `TF_LOG_PATH`
-   C. `TF_DEBUG_PATH`
-   D. `TF_LOG_OUTPUT`
-3. Multiple Answer: Which of the following are valid `TF_LOG` levels? (Select THREE)
-   A. `TRACE`
-   B. `DEBUG`
-   C. `VERBOSE`
-   D. `WARN`
-   E. `ERROR`
-
+#### Question O7-MQ09 (`7c` | `multi(3)`)
+Which THREE of the following are valid `TF_LOG` verbosity levels? (Select THREE)
+- A. `TRACE`
+- B. `DEBUG`
+- C. `VERBOSE`
+- D. `WARN`
+- E. `CRITICAL`
 
 <details>
+<summary>Show Answers (7c Mini-Quiz)</summary>
 
-<summary>Show Answers</summary>
-1. False - `TF_LOG=TRACE` is more verbose than `TF_LOG=INFO`. The order of verbosity from most to least is: `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`.
-2. B - `TF_LOG_PATH` is the environment variable used to specify a file path for Terraform logs. Setting this variable directs all logs to the specified file instead of `stderr`.
-3. A, B, D - Valid `TF_LOG` levels include `TRACE`, `DEBUG`, `INFO`, `WARN`, and `ERROR`. For this question (choose three), `TRACE`, `DEBUG`, and `WARN` are valid examples. `VERBOSE` is not valid.
+- **O7-MQ07: False**
+  - **Explanation:** `TRACE` is the most verbose level, followed by `DEBUG`, `INFO`, `WARN`, and `ERROR`. `INFO` is much quieter than `TRACE`.
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
+
+- **O7-MQ08: B (`TF_LOG_PATH`)**
+  - **Explanation:** `TF_LOG_PATH` sets the destination file path (and requires `TF_LOG`, `TF_LOG_CORE`, or `TF_LOG_PROVIDER` to also be set). The other three variable names do not exist.
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
+
+- **O7-MQ09: A, B, D (`TRACE`, `DEBUG`, `WARN`)**
+  - **Explanation:** The five valid `TF_LOG` levels are `TRACE`, `DEBUG`, `INFO`, `WARN`, and `ERROR`. Neither `VERBOSE` (**C**) nor `CRITICAL` (**E**) is a valid Terraform log level.
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
 
 </details>
 
-## 7b.8: Refactor state: move, rename, and `moved` blocks
+---
 
-Sometimes you need to rename resources, move them between modules, or change the logical addressing without recreating the real-world resource. Terraform supports safe refactoring via CLI commands and configuration helpers.
+## How HashiCorp Can Test This
 
-- `terraform state mv OLD_ADDR NEW_ADDR` Move a resource or an instance within the state file. This does not change the real resource, only the state mapping.
+Keep these seven Objective 7 exam traps front and centre:
 
-Example: move a resource into a module after refactoring your configuration:
-
-```bash
-# Move aws_instance.web to module.web.aws_instance.web
-terraform state mv aws_instance.web module.web.aws_instance.web
-```
-
-- `terraform state rm ADDR` Remove a resource from state without destroying the underlying resource (useful when you intentionally want Terraform to stop managing it).
-
-- `moved` block in configuration (Terraform 1.4+): Declare stable migrations so Terraform can automatically rewrite state during `terraform init`/`apply` without manual CLI state moves. Use `moved` to record renames safely in VCS.
-
-Example `moved` block:
-
-```hcl
-# In your root module
-moved {
-  from = aws_instance.old_name
-  to   = module.web.aws_instance.web
-}
-```
-
-This tells Terraform that the resource address `aws_instance.old_name` has moved to `module.web.aws_instance.web`. When you run `terraform init` or `terraform apply`, Terraform updates the state accordingly.
-
-Hands-On Lab: Move a resource into a module
-
-1. Create a simple config with `resource "local_file" "orphan" { ... }` and `terraform apply`.
-2. Create a `module` directory and move the `local_file` block into the module, changing the address to `module.m.local_file.orphan`.
-3. Add a `moved` block in the root module mapping the old address to the new module address.
-4. Run `terraform init` then `terraform plan` and verify no recreation occurs.
+1. **`terraform import` is still supported (not removed), while `import` blocks (1.5+) are declarative:** Know the differences (`import` block previews in `plan`, supports `-generate-config-out`, supports `for_each` [1.7+], and executes during `apply`).
+2. **`-generate-config-out` produces a starter draft:** It runs during `terraform plan` (not `apply`), requires review and cleanup, and never auto-wires resource dependencies.
+3. **Not all resources can be imported:** Always check the provider's Registry `Import` docs first.
+4. **`terraform state list` includes cached `data` sources** (not just managed resources), and `terraform state show` can inspect them too.
+5. **`terraform show -json` vs `TF_LOG=JSON` (classic look-alike trap!):** `terraform show -json` IS a documented, versioned JSON format for external tools; `TF_LOG=JSON` is an unstable internal debug-log format.
+6. **`TF_LOG_CORE` vs `TF_LOG_PROVIDER` vs `TF_LOG_PATH`:** `TF_LOG_CORE` isolates Core; `TF_LOG_PROVIDER` isolates providers; `TF_LOG_PATH` writes to a file **only when a log level is also set**; `TRACE` is the most verbose level for bug reports.
+7. **Secrets in logs:** `TF_LOG=TRACE` and `DEBUG` can expose credentials and API tokens in plaintext; scrub before sharing and rotate if leaked.
 
 ---
 
-## 7c.9: Secrets handling best practices and lab
+## Objective 7 Quiz: Maintaining Infrastructure
 
-Terraform (and providers) sometimes surface secrets in logs, state, or configuration. Follow these rules to reduce risk:
+*These are original certification-style practice questions aligned to Terraform 1.12. Record your answers for all 18 questions (`O7-Q01` to `O7-Q18`) before opening the answer key.*
 
-- Mark outputs and variables as `sensitive = true` when they contain secrets so `terraform output` and plan output do not print them.
-- Avoid hard-coding secrets in `.tf` files or checked-in files. Use environment variables, secret managers (Vault, AWS Secrets Manager, Azure Key Vault), or CI/CD secret stores.
-- Do not enable `TF_LOG=TRACE/DEBUG` in production for long periods; logs may contain credential material. If you must capture verbose logs for troubleshooting, rotate the credentials immediately afterward.
-- Use remote backends with encryption-at-rest (S3 with SSE, GCS, Azure Blob Storage) and restrict access with IAM roles. For extra safety, enable server-side encryption with customer-managed keys.
+#### Question O7-Q01 (`7a` | `true-false`)
+True or False: When using an `import` block, passing `-generate-config-out=<FILE>` to `terraform plan` instructs Terraform to draft starter HCL resource configuration that you should review before applying.
 
-Secrets Lab: Use a secret manager
+#### Question O7-Q02 (`7a` | `single`)
+You want to bring an existing EC2 instance (`i-abc123`) under Terraform management. You add a matching `resource "aws_instance" "managed"` block and an `import` block (`id = "i-abc123"`, `to = aws_instance.managed`). Which command completes the import into state?
+- A. `terraform import`
+- B. `terraform apply`
+- C. `terraform plan -import`
+- D. `terraform state push`
 
-1. Store a secret in Vault or your cloud provider's secret manager.
-2. Configure your provider to read the secret at runtime (provider-specific example: `data "vault_generic_secret" ...`).
-3. Reference the secret in resources/locals but mark outputs referencing it as `sensitive = true`.
-4. Run `terraform plan` and verify secrets do not appear in plan output or `terraform show` unless explicitly requested with `-json` (which should be used cautiously).
+#### Question O7-Q03 (`7a` | `true-false`)
+True or False: After `terraform apply` successfully imports a resource using an `import` block, you can safely delete the `import` block from your `.tf` files and Terraform will continue managing the resource normally.
 
-### Logging and Secrets: Safety Guidance
+#### Question O7-Q04 (`7b` | `single`)
+Which CLI command prints the addresses of all resources currently tracked in the Terraform state file?
+- A. `terraform state show`
+- B. `terraform show`
+- C. `terraform state list`
+- D. `terraform state pull`
 
-- Avoid enabling `TF_LOG=TRACE/DEBUG` in environments where secrets (API keys, client secrets) might be emitted to logs. Provider requests and responses can include sensitive fields.
-- In CI, prefer `TF_LOG=WARN` and capture logs to an artifact only for failed runs. Use your CI provider's log-redaction features to mask known secret patterns.
-- If you must collect verbose logs for support, rotate any credentials used during the debug session and store logs in a restricted location.
+#### Question O7-Q05 (`7b` | `multi(3)`)
+Which THREE of the following are valid `terraform state` subcommands? (Select THREE)
+- A. `terraform state list`
+- B. `terraform state read`
+- C. `terraform state mv`
+- D. `terraform state rm`
+- E. `terraform state refresh`
 
+#### Question O7-Q06 (`7b` | `true-false`)
+True or False: By default, `terraform state push` overwrites the remote state file without checking `lineage` or `serial`.
 
+#### Question O7-Q07 (`7c` | `single`)
+Which `TF_LOG` verbosity level provides the most detailed diagnostic output and is recommended when filing a bug report?
+- A. `INFO`
+- B. `DEBUG`
+- C. `TRACE`
+- D. `WARN`
 
-## Objective 7: Quiz
+#### Question O7-Q08 (`7c` | `multi(2)`)
+Which TWO environment variables control Terraform's built-in diagnostic logging? (Select TWO)
+- A. `TF_LOG`
+- B. `TF_VAR_log_level`
+- C. `TF_LOG_PATH`
+- D. `TF_LOG_CONSOLE`
 
-> Good luck, Have Fun 😎 and don't forget to Debug your way through these series of questions below
+#### Question O7-Q09 (`7b` | `true-false`)
+True or False: `terraform state show` can display the recorded attributes of a `data` source if it is present in the state file.
 
-**Question 1 (True/False):**
+#### Question O7-Q10 (`7a` | `single`)
+You need to bring twelve existing S3 buckets under management into a single `for_each`-based resource in Terraform 1.12. What is the cleanest declarative approach?
+- A. Run the `terraform import` CLI command twelve separate times.
+- B. Use one `import` block with `for_each` (Terraform 1.7+) targeting `to = aws_s3_bucket.buckets[each.key]`.
+- C. Open `terraform.tfstate` in a text editor and paste the twelve bucket names in manually.
+- D. Run `terraform state merge`.
 
-The `import` block can generate a complete Terraform configuration for the imported resource using the `-generate-config-out` flag during `terraform plan`.
+#### Question O7-Q11 (`7c` | `true-false`)
+True or False: Setting `TF_LOG_PROVIDER=DEBUG` enables debug logging for Terraform Core while keeping provider plugin logs disabled.
 
-**Question 2 (Multiple Choice):**
+#### Question O7-Q12 (`7b` | `single`)
+What does `terraform state rm aws_s3_bucket.archive` do?
+- A. Deletes the S3 bucket in AWS and removes it from state.
+- B. Removes `aws_s3_bucket.archive` from the state file while leaving the real S3 bucket intact in AWS.
+- C. Renames `aws_s3_bucket.archive` inside the state file.
+- D. Moves `aws_s3_bucket.archive` into a different remote backend.
 
-You have an existing EC2 instance `i-abc123` that you want to bring under Terraform management. You write a `resource "aws_instance" "managed"` block and an `import` block with `id = "i-abc123"` and `to = aws_instance.managed`. What command do you run to complete the import?
+#### Question O7-Q13 (`7a` | `true-false`)
+True or False: An `import` block can import an existing resource directly into a child module by setting `to = module.MODULE_NAME.RESOURCE_TYPE.NAME`.
 
-```
-⬜ `terraform import`
-⬜ `terraform apply`
-⬜ `terraform plan -import`
-⬜ `terraform state push`
-```
+#### Question O7-Q14 (`7a` | `multi(2)`)
+Which TWO statements accurately describe limitations of Terraform's `import` block? (Select TWO)
+- A. It cannot import resources originally created outside Terraform.
+- B. It does not automatically detect and add dependency relationships between resources.
+- C. Not all provider resource types support import.
+- D. It destroys and recreates the existing resource during the import apply.
 
-**Question 3 (True/False):**
+#### Question O7-Q15 (`7b` | `true-false`)
+True or False: `terraform show -json` produces a documented, versioned JSON output format explicitly intended for integration with external tooling.
 
-After a successful import, you can remove the `import` block from your configuration, and Terraform will continue to manage the resource normally.
+#### Question O7-Q16 (`7a` | `compare`)
+How does the `terraform import` CLI command compare to an `import` block in Terraform 1.12?
+- A. `terraform import` was removed in Terraform 1.5 and can no longer be executed.
+- B. `terraform import` is still supported and mutates state immediately without a plan step, whereas `import` blocks are declarative, previewed in `plan`, and support `-generate-config-out`.
+- C. `terraform import` automatically generates `.tf` files, whereas `import` blocks cannot generate configuration.
+- D. `import` blocks only work in HCP Terraform and cannot be run with local Terraform CLI.
 
-**Question 4 (Multiple Choice):**
+#### Question O7-Q17 (`7c` | `scenario`)
+During a production outage, an engineer captures a `TF_LOG=TRACE` log file (`TF_LOG_PATH=incident.log`) to diagnose an AWS provider error. What security precaution must the team take with `incident.log`?
+- A. None, because Terraform automatically masks all API tokens and secrets in `TRACE` logs.
+- B. Treat the file as sensitive because `TRACE` logs can expose raw provider requests, credentials, and secret values; restrict access, scrub before sharing, and rotate any exposed credentials.
+- C. Commit `incident.log` to Git alongside `.terraform.lock.hcl` for audit compliance.
+- D. Convert it with `TF_LOG=JSON` so all secrets are encrypted automatically.
 
-Which CLI command lists all resources currently tracked in the Terraform state file?
-```
-⬜ `terraform state show`
-⬜ `terraform show`
-⬜ `terraform state list`
-⬜ `terraform state pull`
-```
-**Question 5 (Multiple Answer):**
-
-Which of the following are valid `terraform state` subcommands? (Select **THREE**)
-```
-⬜ `terraform state list`
-⬜ `terraform state read`
-⬜ `terraform state mv`
-⬜ `terraform state rm`
-⬜ `terraform state refresh`
-```
-**Question 6 (True/False):**
-
-`terraform state push` can overwrite the remote state file unconditionally, without any safety checks.
-
-**Question 7 (Multiple Choice):**
-
-What is the recommended `TF_LOG` level for capturing detailed information needed for a bug report?
-```
-⬜ `INFO`
-⬜ `DEBUG`
-⬜ `TRACE`
-⬜ `WARN`
-```
-**Question 8 (Multiple Answer):**
-
-Which of the following environment variables affect Terraform's logging behavior? (Select **TWO**)
-```
-⬜ `TF_LOG`
-⬜ `TF_VAR_log_level`
-⬜ `TF_LOG_PATH`
-⬜ `TF_LOG_CONSOLE`
-```
-**Question 9 (True/False):**
-
-The `terraform state show` command can display the attributes of a data source if it is present in the state file.
-
-**Question 10 (Multiple Choice):**
-
-You want to import multiple existing S3 buckets into a single Terraform configuration. What is the best approach with Terraform 1.5+?
-```
-⬜ Run `terraform import` once for each bucket.
-⬜ Use one `import` block with `for_each` and a destination resource with `for_each`.
-⬜ Manually add each bucket's ID to the state file using a text editor.
-⬜ Use the `terraform state merge` command.
-```
-**Question 11 (True/False):**
-
-Setting `TF_LOG_PROVIDER=DEBUG` enables debug logging for Terraform Core but not for any providers.
-
-**Question 12 (Multiple Choice):**
-
-What does the `terraform state rm` command do?
-```
-⬜ It destroys the resource in the cloud and removes it from state.
-⬜ It removes the resource from the state file without destroying it.
-⬜ It renames the resource in the state file.
-⬜ It moves the resource to a different state file.
-```
-**Question 13 (True/False):**
-
-The `import` block supports importing resources into child modules using the `to = module.MODULE_NAME.RESOURCE_TYPE.NAME` address format.
-
-**Question 14 (Multiple Answer):**
-Which of the following are limitations of the `import` block? (Select **TWO**)
-```
-⬜ It cannot import resources that were created by Terraform.
-⬜ It does not automatically detect and add resource dependencies.
-⬜ Not all provider resource types support import.
-⬜ It requires the resource to be destroyed before import.
-```
-**Question 15 (True/False):**
-`terraform show -json` provides a machine-readable output that is considered a stable interface and safe for production tooling.
+#### Question O7-Q18 (`7c` | `troubleshoot`)
+You run `export TF_LOG_PATH=./debug.log` and execute `terraform plan`, yet `./debug.log` is never created. What is the most likely cause?
+- A. `TF_LOG_PATH` only works during `terraform apply`, not `terraform plan`.
+- B. You did not also set a log-level environment variable (`TF_LOG`, `TF_LOG_CORE`, or `TF_LOG_PROVIDER`).
+- C. `TF_LOG_PATH` requires an S3 bucket URL rather than a local file path.
+- D. Verbose logging only works when a remote backend is configured.
 
 <details>
+<summary>Show Answers and Explanations (Objective 7 Quiz)</summary>
 
-<summary>Show Answers</summary>
+- **O7-Q01: True**
+  - **Explanation:** Running `terraform plan -generate-config-out=generated.tf` alongside an `import` block asks Terraform to write starter HCL blocks matching the existing resource's current attributes. Always review and prune the generated file before running `apply`.
+  - **Source:** [Generating Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import/generating-configuration)
 
-1. True - The `import` block can generate a complete Terraform configuration for the imported resource using the `-generate-config-out` flag during `terraform plan`. This is a modern feature that helps you quickly create a configuration that matches the imported resource's current state.
-2. `terraform apply` - After defining the `import` block, you run `terraform apply` to execute the import process. The `import` block is declarative and integrated into the plan/apply workflow, so you don't use the old `terraform import` command.
-3. True - After a successful import, the `import` block has done its job of bringing the resource into state. You can remove the `import` block from your configuration, and Terraform will continue to manage the resource as normal.
-4. `terraform state list` - This command lists all resource addresses currently tracked in the Terraform state file. It shows both managed resources and cached data sources.
-5. `terraform state list`, `terraform state mv`, `terraform state rm` - These are valid `terraform state` subcommands. `terraform state read` is not a valid command; you use `terraform state show` to read resource attributes. `terraform state refresh` is also not a valid command; you use `terraform refresh` to update the state with real-world values.
-6. False - `terraform state push` has safety checks that prevent unintentional overwrites. It checks the `lineage` and `serial` values to ensure you are not pushing an outdated state. You must use `-force` to bypass these checks, which is not recommended unless you are certain.
-7. `TRACE` - The `TRACE` log level provides the most detailed information, which is recommended for bug reports to give developers the best chance of diagnosing the issue.
-8. `TF_LOG`, `TF_LOG_PATH` - These environment variables control Terraform's logging behavior. `TF_LOG` sets the log level, while `TF_LOG_PATH` specifies a file to write logs to. `TF_VAR_log_level` is not a valid environment variable for logging, and `TF_LOG_CONSOLE` does not exist.
-9. True - If a data source is present in the state file (e.g., because it was cached during a plan), `terraform state show` can display its attributes just like any other resource.
-10. Use one `import` block with `for_each` and a destination resource with `for_each` - This is the most efficient way to import multiple resources in Terraform 1.5+. You can define a single `import` block that iterates over a map of identifiers and resource addresses, rather than running separate commands for each bucket.
-11. False - Setting `TF_LOG_PROVIDER=DEBUG` enables debug logging for all providers, but it does not affect Terraform Core logging. To enable debug logging for Terraform Core, you would set `TF_LOG=DEBUG`.
-12. It removes the resource from the state file without destroying it - The `terraform state rm` command removes the specified resource from the state file, but it does not destroy the actual resource in the cloud. This can be useful for "orphaning" a resource that you want to manage outside of Terraform.
-13. True - The `import` block supports importing resources into child modules using the appropriate resource address format. You can specify the destination as `to = module.MODULE_NAME.RESOURCE_TYPE.NAME` to import directly into a module's resource block.
-14. It does not automatically detect and add resource dependencies, Not all provider resource types support import - The `import` block does not analyze the resource's relationships or dependencies, so you must manually add any necessary `depends_on` or other references in your configuration. Additionally, not all resource types in every provider support import, so you should check the provider documentation for limitations.
-15. False - The `terraform show -json` output is not considered a stable interface. The study guide explicitly warns that the JSON format may change between Terraform versions, so it should only be used for tooling that you maintain and update alongside Terraform. It is not guaranteed to be stable for long-term production use.
+- **O7-Q02: B (`terraform apply`)**
+  - **Explanation:** Declarative `import` blocks are integrated directly into the standard `terraform plan` and `terraform apply` workflow. You do not call the imperative `terraform import` CLI command (**A**) when using an `import` block, and `plan -import` (**C**) does not exist.
+  - **Source:** [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
+
+- **O7-Q03: True**
+  - **Explanation:** Once the resource is recorded in state by `apply`, the `import` block has finished its job. You can remove it to keep your code clean (or leave it temporarily since it is idempotent), and Terraform keeps managing the resource normally.
+  - **Source:** [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
+
+- **O7-Q04: C (`terraform state list`)**
+  - **Explanation:** `terraform state list` prints every resource address tracked in state. `state show` (**A**) inspects one resource's attributes, `show` (**B**) dumps full state or a saved plan, and `state pull` (**D**) downloads raw state JSON.
+  - **Source:** [Command: state list (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/list)
+
+- **O7-Q05: A, C, D (`state list`, `state mv`, `state rm`)**
+  - **Explanation:** Valid `terraform state` subcommands include `list`, `show`, `mv`, `rm`, `pull`, `push`, and `replace-provider`. `state read` (**B**) does not exist (use `state show`), and `state refresh` (**E**) does not exist (use `terraform apply -refresh-only`).
+  - **Source:** [Command: state (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state)
+
+- **O7-Q06: False**
+  - **Explanation:** `terraform state push` checks both `lineage` and `serial` by default to prevent accidentally overwriting unrelated or newer remote state (you would have to explicitly pass `-force` to override those safety guards).
+  - **Source:** [Command: state push (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/push)
+
+- **O7-Q07: C (`TRACE`)**
+  - **Explanation:** `TRACE` is the most granular log level (above `DEBUG`, `INFO`, `WARN`, and `ERROR`) and is HashiCorp's recommended level when submitting bug reports.
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
+
+- **O7-Q08: A, C (`TF_LOG`, `TF_LOG_PATH`)**
+  - **Explanation:** `TF_LOG` sets the global verbosity level and `TF_LOG_PATH` writes logs to a file. `TF_VAR_log_level` (**B**) sets an ordinary HCL input variable named `log_level`, and `TF_LOG_CONSOLE` (**D**) does not exist.
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
+
+- **O7-Q09: True**
+  - **Explanation:** If a data source is cached in the state file, `terraform state show data.<TYPE>.<NAME>` displays its attributes just like a managed resource.
+  - **Source:** [Command: state show (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/show)
+
+- **O7-Q10: B (One `import` block with `for_each` targeting `aws_s3_bucket.buckets[each.key]`)**
+  - **Explanation:** Terraform 1.7+ supports `for_each` directly inside `import` blocks, letting you preview and bulk-import all twelve buckets in a single reviewable `plan` and `apply`. Running `terraform import` twelve times (**A**) is slow and unreviewable, hand-editing state (**C**) is dangerous, and `state merge` (**D**) does not exist.
+  - **Source:** [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
+
+- **O7-Q11: False**
+  - **Explanation:** It is the exact opposite: `TF_LOG_PROVIDER` logs **provider plugins only**, whereas `TF_LOG_CORE` logs **Terraform Core only**.
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
+
+- **O7-Q12: B (Removes from state while leaving the real S3 bucket intact)**
+  - **Explanation:** `terraform state rm` forgets the resource from Terraform state without destroying the underlying cloud infrastructure.
+  - **Source:** [Command: state rm (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/rm)
+
+- **O7-Q13: True**
+  - **Explanation:** Setting `to = module.<MODULE_NAME>.<RESOURCE_TYPE>.<NAME>` imports the existing resource directly into the child module's resource address in state.
+  - **Source:** [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
+
+- **O7-Q14: B, C**
+  - **Explanation:** `import` blocks do not automatically detect/create dependencies (**B**), and not all provider resource types implement import (**C**). Importing *is* specifically for resources created outside Terraform (**A** is false) and brings them into state without destroying them (**D** is false).
+  - **Source:** [Import Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
+
+- **O7-Q15: True**
+  - **Explanation:** `terraform show -json` outputs a documented, versioned JSON schema (`format_version`) explicitly designed for external tools and CI automation. Do not confuse it with `TF_LOG=JSON`, which is the **unstable** internal debug log format!
+  - **Source:** [JSON Output Format (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/json-format)
+
+- **O7-Q16: B (`terraform import` is still supported/imperative; `import` blocks are declarative with plan preview & config generation)**
+  - **Explanation:** `terraform import` has NOT been removed (**A** is false), cannot generate HCL config (**C** is false), and `import` blocks work identically in local CLI and HCP Terraform (**D** is false).
+  - **Source:** [Command: import (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/import)
+
+- **O7-Q17: B (Treat `TRACE` logs as sensitive; restrict, scrub, and rotate exposed credentials)**
+  - **Explanation:** `TRACE` logs can include raw provider HTTP requests, headers, tokens, and secret attributes (**A** and **D** are false, and committing logs to Git in **C** would leak credentials directly into version control).
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
+
+- **O7-Q18: B (No log-level variable was set alongside `TF_LOG_PATH`)**
+  - **Explanation:** Setting `TF_LOG_PATH` alone does not turn logging on; you must also set `TF_LOG`, `TF_LOG_CORE`, or `TF_LOG_PROVIDER` to a valid level (such as `DEBUG` or `TRACE`). It works on `plan` (**A**), uses local file paths (**C**), and works with any backend (**D**).
+  - **Source:** [Debugging Terraform (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
 
 </details>
 
+---
+
+## Quick Revision Summary
+
+- **Import (`7a`):** Always check the provider's Registry `## Import` section first (not all resources support import). Prefer declarative **`import` blocks** (`1.5+`, with `for_each` in `1.7+` and `terraform plan -generate-config-out=file.tf`, always reviewed before applying); **`terraform import`** remains a supported imperative CLI command. Imports never auto-wire dependencies.
+- **State Inspection (`7b`):** `terraform state list` (managed resources + cached data sources), `terraform state show <addr>` (one resource's attributes), `terraform show` (full state or saved plan), `terraform show -json` (documented, versioned JSON format for external tooling), `terraform state pull` (backup remote state), `terraform state push` (dangerous; validates `lineage`/`serial` unless `-force`).
+- **Verbose Logging (`7c`):** Official env vars: `TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `TF_LOG_PATH` (requires a log level to write!). Valid levels: `TRACE` (bug reports) > `DEBUG` > `INFO` > `WARN` > `ERROR`. `TF_LOG=JSON` is unstable. **Always treat verbose logs as sensitive and `unset` variables when done.**
 
 ---
 
-You have come a long way from what is Terraform to how to maintain infrastructure with Terraform. In the next and final objective, we will explore HCP Terraform, HashiCorp's managed Terraform service that provides additional features for collaboration, governance, and automation.
+## Official References
 
-Let's proceed to [**Objective 8: Use HCP Terraform**](./08-Hcp-Terraform-1.md), the final objective of the Associate certification.
+- [Import Overview (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import)
+- [Generating Configuration During Import (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/import/generating-configuration)
+- [Command: import (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/import)
+- [Command: state (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state)
+- [Command: show (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/show)
+- [JSON Output Format (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/json-format)
+- [Debugging Terraform (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/debugging)
+
+---
+
+> **Checkpoint before you move on:** You just unlocked Terraform's day-two superpower kit: adopting mysterious legacy infrastructure without breaking it, X-raying state safely from the CLI, and turning on `TF_LOG=TRACE` (and remembering to turn it *off* before your log file fills up your hard drive and leaks your API key!). Only **one** objective stands between you and the finish line.
+>
+> **Scored under 70% on this Objective 7 quiz?** Don't let `show -json` vs `TF_LOG=JSON` or `import` block vs `terraform import` rattle you! Those look-alike details trip up experienced engineers all the time, and even I had to check the docs twice to keep `TF_LOG_CORE` vs `TF_LOG_PROVIDER` straight on my first pass. Take a quick breather, run [`examples/07a-import-block/`](./examples/07a-import-block/) and [`examples/07c-verbose-logging/`](./examples/07c-verbose-logging/) once more, and watch it all click before tackling Objective 8.
+
+Next up: [Objective 8: HCP Terraform](./08-Hcp-Terraform-1.md)
