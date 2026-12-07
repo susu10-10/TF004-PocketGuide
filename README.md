@@ -30,9 +30,9 @@ All you need is your own computer, the `terraform` CLI installed, and a bit of s
 
 | Audience | What you will get | Recommended path |
 |---|---|---|
-| **Beginners** | Learn Infrastructure as Code (IaC) and Terraform from scratch without prior cloud, or networking, background assumed, and run core labs on your laptop for free. | Read Objectives **1 → 8** in order. Run each local lab in [examples/](./examples/README.md) as you go, and take the chapter quiz before moving on. |
+| **Beginners** | Learn Infrastructure as Code (IaC) and Terraform from scratch. No prior cloud, networking, or programming background is assumed, and you can run every core lab on your laptop for free. | Read Objectives **1 to 8** in order. Run each local lab in [examples/](./examples/README.md) as you go, and take the chapter quiz before moving on. |
 | **Practitioners** | Look up a concept, CLI flag, state command, or comparison in under a minute with current Terraform 1.12 syntax and clear deprecation warnings. | Jump straight to the relevant chapter via the Table of Contents below or open the [CLI Appendix](./CLI-Appendix.md). |
-| **004 Exam Candidates** | Match scenarios to the exact 004 sub-objectives (`1a`–`8d`), rule out distractors with clear reasons, and revise fast. | Focus on the 004 emphasis areas (`4f` dependencies/lifecycle, `4g` custom conditions, `4h` ephemeral values/write-only args/Vault, `6b` S3 `use_lockfile`, `8c` projects/variable sets), review every **"How HashiCorp Can Test This"** section, and drill the chapter quizzes. |
+| **004 Exam Candidates** | Match scenarios to the exact 004 sub-objectives (`1a` to `8d`), rule out distractors with clear reasons, and revise fast. | Focus on the 004 emphasis areas (`4f` dependencies/lifecycle, `4g` custom conditions, `4h` ephemeral values/write-only args/Vault, `6b` S3 `use_lockfile`, `8c` projects/variable sets), review every **"How HashiCorp Can Test This"** section, and drill the chapter quizzes. |
 
 
 
@@ -40,15 +40,15 @@ All you need is your own computer, the `terraform` CLI installed, and a bit of s
 
 | # | Official Objective (004) | Sub-Objectives | Chapter |
 |---|---|---|---|
-| **1** | Infrastructure as Code (IaC) with Terraform | `1a`–`1c` | [01-Infrastructure-as-Code-with-Terraform.md](./01-Infrastructure-as-Code-with-Terraform.md) |
-| **2** | Terraform fundamentals | `2a`–`2d` | [02-Terraform-fundamentals.md](./02-Terraform-fundamentals.md) |
-| **3** | Core Terraform workflow | `3a`–`3g` | [03-Core-Terraform-workflow.md](./03-Core-Terraform-workflow.md) |
-| **4 (Part 1)** | Terraform configuration: Resources, Data, Variables & Types | `4a`–`4d` | [04-Terraform-configuration-part-1.md](./04-Terraform-configuration-part-1.md) |
-| **4 (Part 2)** | Terraform configuration: Expressions, Dependencies, Conditions & Sensitive Data | `4e`–`4h` | [04-Terraform-configuration-part-2.md](./04-Terraform-configuration-part-2.md) |
-| **5** | Terraform modules | `5a`–`5d` | [05-Terraform-modules.md](./05-Terraform-modules.md) |
-| **6** | Terraform state management | `6a`–`6d` | [06-Terraform-state-management.md](./06-Terraform-state-management.md) |
-| **7** | Maintain infrastructure with Terraform | `7a`–`7c` | [07-Maintain-infrastructure-with-terraform.md](./07-Maintain-infrastructure-with-terraform.md) |
-| **8** | HCP Terraform | `8a`–`8d` | [08-Hcp-Terraform-1.md](./08-Hcp-Terraform-1.md) |
+| **1** | Infrastructure as Code (IaC) with Terraform | `1a` to `1c` | [01-Infrastructure-as-Code-with-Terraform.md](./01-Infrastructure-as-Code-with-Terraform.md) |
+| **2** | Terraform fundamentals | `2a` to `2d` | [02-Terraform-fundamentals.md](./02-Terraform-fundamentals.md) |
+| **3** | Core Terraform workflow | `3a` to `3g` | [03-Core-Terraform-workflow.md](./03-Core-Terraform-workflow.md) |
+| **4 (Part 1)** | Terraform configuration: Resources, Data, Variables & Types | `4a` to `4d` | [04-Terraform-configuration-part-1.md](./04-Terraform-configuration-part-1.md) |
+| **4 (Part 2)** | Terraform configuration: Expressions, Dependencies, Conditions & Sensitive Data | `4e` to `4h` | [04-Terraform-configuration-part-2.md](./04-Terraform-configuration-part-2.md) |
+| **5** | Terraform modules | `5a` to `5d` | [05-Terraform-modules.md](./05-Terraform-modules.md) |
+| **6** | Terraform state management | `6a` to `6d` | [06-Terraform-state-management.md](./06-Terraform-state-management.md) |
+| **7** | Maintain infrastructure with Terraform | `7a` to `7c` | [07-Maintain-infrastructure-with-terraform.md](./07-Maintain-infrastructure-with-terraform.md) |
+| **8** | HCP Terraform | `8a` to `8d` | [08-Hcp-Terraform-1.md](./08-Hcp-Terraform-1.md) |
 | **Appendix** | Terraform CLI Quick Reference | Commands & CI patterns | [CLI-Appendix.md](./CLI-Appendix.md) |
 | **Labs** | Local Hands-On Examples | Runnable `examples/` guide | [examples/README.md](./examples/README.md) |
 
@@ -104,15 +104,15 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 ## How the Practice Questions Work
 
 - **Original practice material:** Every quiz in this guide consists of **original certification-style practice questions** written from the public Terraform documentation. They are not official HashiCorp exam questions and do not reproduce real exam content.
-- **Exam strategy disclaimer:** Each chapter's **"How HashiCorp Can Test This"** section reflects general study strategy, terminology contrasts, and common practitioner mistakes,and not knowledge of undisclosed exam questions.
+- **Exam strategy disclaimer:** Each chapter's **"How HashiCorp Can Test This"** section reflects general study strategy, terminology contrasts, and common practitioner mistakes, not knowledge of undisclosed exam questions.
 - **Hidden answers:** Answers live inside collapsible `<details>` (`Show answers`) blocks at the end of each quiz so you can test yourself before checking explanations.
 - **Verified question counts (updated as each 2.0 chapter upgrade completes):**
 
 | Objective | Chapter Quiz Target | Status |
 |---|---:|---|
-| Obj 1: IaC with Terraform | ≥ 25 | Audit & upgrade pending |
-| Obj 2: Terraform fundamentals | ≥ 25 | Audit & upgrade pending |
-| Obj 3: Core Terraform workflow | ≥ 25 | Audit & upgrade pending |
+| Obj 1: IaC with Terraform | ≥ 25 | 25 verified (`O1-Q01` to `O1-Q25`) |
+| Obj 2: Terraform fundamentals | ≥ 25 | 25 verified (`O2-Q01` to `O2-Q25`) + 12 mini-quiz |
+| Obj 3: Core Terraform workflow | ≥ 25 | 25 verified (`O3-Q01` to `O3-Q25`) + 21 mini-quiz |
 | Obj 4: Terraform configuration (Parts 1 & 2) | ≥ 35 | Audit & upgrade pending |
 | Obj 5: Terraform modules | ≥ 25 | Audit & upgrade pending |
 | Obj 6: Terraform state management | ≥ 30 | Audit & upgrade pending |
