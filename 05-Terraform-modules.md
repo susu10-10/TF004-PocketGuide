@@ -1,883 +1,367 @@
 [← README](./README.md) | [← Previous: Objective 4 (Part 2)](./04-Terraform-configuration-part-2.md) | [Next, Objective 6: Terraform State Management →](./06-Terraform-state-management.md)
 
-# Objective 5: Terraform Modules
+# Objective 5: Terraform modules
 
-This objective covers how to use modules in Terraform, including how Terraform sources modules, variable scope within modules, using modules in configuration, and managing module versions. you will come to appreciate how modules enable reusability, abstraction, and organization in your Terraform configurations. By the end of this section, you should be able to confidently use modules to structure your infrastructure as code and understand how to manage their lifecycle effectively.
+Up to this point, you have been writing all of your infrastructure inside a single folder. That works great when you are building one server or one lab. Now imagine your company launches five new microservices, and every single one needs the same VPC layout, security groups, load balancer, and monitoring alerts. Copy-pasting 300 lines of HCL five times means any security fix has to be edited in five places, and sooner or later someone forgets place #4.
 
-> Note it is mostly used for larger projects, but it is important to understand the concept of modules and how to use them effectively. Even if you are working on a small project, using modules can help you organize your code and make it more maintainable in the long run.
+**Modules** are Terraform's answer to copy-paste. Think of a module like a reusable blueprint or a function in programming: you package a group of related resources behind a clean set of inputs (`variables.tf`) and outputs (`outputs.tf`), test it once, and stamp out consistent copies across teams and environments.
 
-## Objective
+Here is our roadmap for Objective 5:
 
 - [Objective 5a: Explain how Terraform sources modules](#objective-5a-explain-how-terraform-sources-modules)
-
 - [Objective 5b: Describe variable scope within modules](#objective-5b-describe-variable-scope-within-modules)
-
 - [Objective 5c: Use modules in configuration](#objective-5c-use-modules-in-configuration)
-
 - [Objective 5d: Manage module versions](#objective-5d-manage-module-versions)
+- [How HashiCorp Can Test This](#how-hashicorp-can-test-this)
+- [Objective 5 Quiz: Terraform Modules](#objective-5-quiz-terraform-modules)
+- [Quick Revision Summary](#quick-revision-summary)
+- [Official References](#official-references)
 
-- [Objective 5: Quiz](#objective-5-quiz)
-
-
+---
 
 ## Objective 5a: Explain how Terraform sources modules
 
-*Source: [`Modules overview`](https://developer.hashicorp.com/terraform/tutorials/modules/module), [`Use registry modules in your configuration`](https://developer.hashicorp.com/terraform/tutorials/modules/module-use), [`Find and use modules`](https://developer.hashicorp.com/terraform/registry/modules/use), [`Module Composition`](https://developer.hashicorp.com/terraform/tutorials/modules/module-composition), [`Standard Module Structure`](https://developer.hashicorp.com/terraform/tutorials/modules/module-structure)*
+*Primary sources: [Modules Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules), [Module Sources (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources), [Standard Module Structure (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/structure)*
 
-### 5a.1: What is a Module?
+### 5a.1: Root Modules vs Child Modules
 
-A module is a container for a group of related Terraform resources that are managed together. Every Terraform configuration has at least one module: the root module, which consists of the `.tf` files in your main working directory.
+Here is a fun fact that surprises beginners: **you have already been using modules since Objective 1.**
 
-When you explicitly call a module using a `module` block, you create a **child module**. A child module can itself call other modules, forming a hierarchy.
+Every Terraform configuration has at least one module: the **root module**, which is simply the collection of `.tf` files in the directory where you run `terraform apply`. When your root module calls another folder or remote package using a `module` block, that called package becomes a **child module**. A child module can call its own child modules too, though HashiCorp recommends keeping module trees relatively flat so they remain easy to understand.
 
-**Why modules?**
+Why teams invest in modules:
 
-- **Reusability**: Write a standard "web server" setup once, use it dozens of times.
+- **Reusability:** Write your standard networking or web-tier pattern once and reuse it across `dev`, `staging`, and `prod`.
+- **Encapsulation (Abstraction):** Hide twenty messy resource details behind four clear input variables.
+- **Consistency & Guardrails:** Bake security defaults (like encryption and required tags) into shared modules so every team gets them automatically.
+- **Collaboration:** Publish tested modules in the public Terraform Registry or a private organizational registry.
 
-- **Abstraction**: Hide complexity behind a simple interface (inputs and outputs).
+### 5a.2: The `module` Block and Module Sources
 
-- **Organization**: Group logically related resources together.
-
-- **Collaboration**: Share modules via the Terraform Registry or internal registries.
-
-### 5a.2: The `module` Block
-
-You invoke a module using the module block:
+You call a child module with a `module` block:
 
 ```hcl
 module "web_server" {
-  source = "./modules/web_server"
+  source  = "./modules/web_server"
+  # version = "~> 2.0" # Allowed ONLY for Registry modules, not local paths
 
   instance_type = "t3.micro"
-  ami_id        = "ami-abc123"
+  environment   = "dev"
 }
 ```
 
-If the module comes from the Terraform Registry, you would add a `version` argument as well.
+The `source` argument is **mandatory** and tells Terraform where to fetch the module's code. **Important rule:** `source` must be a static literal string; you cannot interpolate variables into `source` because Terraform resolves modules during `terraform init`, before variables are evaluated.
 
-Explanation of the block:
+| Source Type | Example `source` Value | Supports `version` Argument? | Notes |
+|---|---|---|---|
+| **Local path** | `"./modules/network"` or `"../shared/vpc"` | No | Must start with `./` or `../` (otherwise Terraform treats it as a Registry address!). Read directly from disk; no download needed. |
+| **Public Terraform Registry** | `"hashicorp/consul/aws"` | **Yes** | Format: `<NAMESPACE>/<NAME>/<PROVIDER>`. The `registry.terraform.io/` hostname prefix is optional. |
+| **Private Terraform Registry** | `"app.terraform.io/my-org/vpc/aws"` | **Yes** | Format: `<HOSTNAME>/<NAMESPACE>/<NAME>/<PROVIDER>`. Hostname is **required**. |
+| **GitHub (shorthand)** | `"github.com/org/repo"` or `"github.com/org/repo?ref=v1.2.0"` | No (use `?ref=`) | Clones over HTTPS by default. Use `git@github.com:org/repo.git` for SSH. |
+| **Generic Git** | `"git::https://example.com/repo.git?ref=v1.2.0"` | No (use `?ref=`) | `ref` can point to a Git tag (recommended), branch name, or commit SHA. |
+| **S3 / GCS / HTTP archive** | `"s3::https://s3.amazonaws.com/bucket/mod.zip"` | No | Downloads and extracts archive files (`.zip`, `.tar.gz`, etc.). |
 
-- `module "web_server" {`: This declares a child module. web_server is the local name you'll use to reference this module's outputs (e.g., `module.web_server.instance_id`).
+#### Submodules with Double-Slash (`//`)
 
-- `source = "./modules/web_server"`: This is the source address. It tells Terraform where the module's code lives. The format depends on the type of source (see next section).
+Sometimes a single Git repository or Registry package contains several sub-modules inside a `modules/` subfolder. Use a **double slash (`//`)** to separate the package root from the internal subdirectory path:
 
-- `version = "1.0.0"`: (Optional but recommended) Specifies which version of the module to use. Only valid for modules hosted in registries.
+```hcl
+module "consul_cluster" {
+  source  = "hashicorp/consul/aws//modules/consul-cluster"
+  version = "~> 0.11"
+}
+```
 
-- `instance_type = "t3.micro"`: This is an input variable passed to the child module. The child module must declare a `variable "instance_type" {}` block to accept this value.
+#### How `terraform init` Installs Modules
 
-- `ami_id = "ami-abc123"`: Another input variable passed to the module
+When you run `terraform init`:
+1. For **local path modules** (`./modules/...`), Terraform registers a pointer directly to that directory on disk. When you edit files inside an already-initialized local module, the next `terraform plan` picks up your edits immediately (you only need `terraform init` again if you add a brand-new `module` block or change its `source`).
+2. For **remote modules** (Registry, Git, S3, HTTP), Terraform downloads and caches a copy inside `.terraform/modules/`. To pull a newer version later, update the constraint (or `?ref=`) and run `terraform init -upgrade` (or `terraform get -update`).
 
-### 5a.3: Module Sources
+### 5a.3: Standard Module Structure
 
-Terraform can fetch modules from many locations. The `source` argument determines the type and location.
-
-Source Type|Syntax Example|Notes
--|-|-
-Local path|`"./modules/network"`|A relative or absolute path on the local filesystem. No `version` argument needed. Fastest for development.
-Terraform Registry|`"hashicorp/consul/aws"`|Public or private registry. Supports `version` constraint.
-GitHub|`"github.com/org/repo"` or `"git::https://github.com/org/repo.git"`|Clones the Git repository. Can specify `ref` for branch/tag/commit.
-Bitbucket|`"bitbucket.org/org/repo"`|Similar to GitHub.
-Generic Git|`"git::https://example.com/repo.git"`|Any Git repository.
-S3 bucket|`"s3::https://s3.amazonaws.com/my-bucket/module.zip"`|Downloads and unzips an archive.
-HTTP URLs|`"https://example.com/module.zip"`|Downloads an archive.
-
-Registry modules (shorthand):
-
-- `hashicorp/consul/aws` → points to the `aws` submodule in the `consul` module published by `hashicorp`.
-
-- `hashicorp/consul/aws//modules/consul-cluster` → points to the `consul-cluster` submodule in the `aws` submodule of the `consul` module.
-
-Local modules:
-
-- `./modules/network` looks for the module in the relative directory modules/network. No version negotiation; changes are immediate.
-
-Git modules:
-
-- `github.com/org/repo?ref=v1.2.0` clone the repo and checkout the tag `v1.2.0`.
-
-- `github.com/org/repo?ref=feature-branch` uses a branch.
-
-> **Important for exam:** When you use a local path, Terraform reads the module source directly from that directory on disk. There is no registry download step, so changes to the local module are reflected the next time you run a plan or apply.
-
-When you use a remote source (registry, Git, S3), Terraform downloads the module into `.terraform/modules/` during `terraform init`. The module files are cached there. To update a remote module to a newer version, you must run `terraform init -upgrade` or `terraform get -update`.
-
-### 5a.4: Module Installation
-
-During `terraform init`, Terraform:
-
-1. Reads all `module` blocks.
-
-2. Resolves the `source` and `version` for each remote module.
-
-3. Downloads remote modules into `.terraform/modules/MODULE_NAME/`.
-
-4. Reuses cached modules when the resolved version matches.
-
-To force an update, use `terraform init -upgrade` (for providers and registry modules) or `terraform get -update` (for all modules).
-
-### 5a.5: Standard Module Structure
-
-The official study guide recommends a specific file layout for reusable modules:
+HashiCorp recommends a predictable file layout so both humans and the Terraform Registry know where to find everything:
 
 ```text
 my-module/
-├── main.tf          # Primary resource definitions
-├── variables.tf     # Input variable declarations
-├── outputs.tf       # Output value declarations
-├── README.md        # Documentation
-├── LICENSE           # License file
-├── modules/         # Nested submodules (optional)
-│   └── submodule/
-└── examples/        # Usage examples (optional)
-    └── basic/
+├── main.tf          # Primary resource and data blocks
+├── variables.tf     # Input variable declarations (with descriptions)
+├── outputs.tf       # Output value declarations (with descriptions)
+├── README.md        # Usage docs, inputs, outputs, required permissions
+├── LICENSE          # Distribution license (important for shared/public modules)
+├── modules/         # Optional nested submodules (referenced with //)
+└── examples/        # Optional runnable usage examples
 ```
 
-Explanation of standard files:
-
-- `main.tf` This is the main entry point. It contains `resource` and `data` blocks. For simple modules, this is the only file needed.
-
-- `variables.tf` Holds the `variable` blocks that define the module's input interface. All variables should have description strings.
-
-- `outputs.tf` This contains the `output` blocks that expose the module's results to the parent module. All outputs should have `description` strings.
-
-- `README.md` Markdown documentation. The Terraform Registry displays this. Should describe what the module does, its inputs, outputs, and provide an example.
-
-- `LICENSE` The license under which the module is distributed. Important for public modules; organizations often require a clear license before adopting a module.
-
-- `modules/` Contains nested submodules. These are for internal organization; they can be called by the root module of the module. External users can also call them directly using the `//` subdirectory syntax.
-
-- `examples/` Contains example configurations showing how to use the module. Not used by Terraform itself, but helpful for documentation.
-
----
-
-### 5a.6: Hands-On Lab: Sourcing a Local Module
-
-We'll create a local module and use it.
-
-**Directory structure:**
-
-```text
-obj5a-lab/
-├── main.tf
-└── modules/
-    └── greeting/
-        ├── main.tf
-        ├── variables.tf
-        └── outputs.tf
-```
-
-#### Step 1: Create the child module `modules/greeting/main.tf`
-
-```hcl
-# This resource creates a local file with a personalized greeting.
-# The content of the file is constructed from two input variables:
-# 'recipient' (the person to greet) and 'salutation' (the greeting word).
-
-resource "local_file" "greeting_file" {
-  # The filename is fixed; we use path.module to ensure it's relative to the module directory.
-  filename = "${path.module}/greeting.txt"
-  # The content combines the salutation and recipient, separated by a comma.
-  content  = "${var.salutation}, ${var.recipient}!"
-}
-```
-
-Explanation of the resource block:
-
-- `resource "local_file" "greeting_file" {` Declares a managed resource of type `local_file` with local name `greeting_file`. Terraform will manage this file's lifecycle.
-
-- `filename = "${path.module}/greeting.txt"` Sets the absolute path to the output file. `path.module` is a built-in value that equals the filesystem path of the module where this expression is evaluated (here, ./modules/greeting). So the file will be ./modules/greeting/greeting.txt.
-
-- `content = "${var.salutation}, ${var.recipient}!"` Sets the file content. It uses string interpolation to insert the values of two input variables, followed by an exclamation mark.
-
-#### Step 2: Create `modules/greeting/variables.tf`
-
-```hcl
-# Declares the input variables for the greeting module.
-# Users of this module must provide a value for 'recipient'; 'salutation' has a default.
-
-variable "recipient" {
-  type        = string
-  description = "The name of the person to greet."
-  # No default; this makes the variable required.
-}
-
-variable "salutation" {
-  type        = string
-  description = "The greeting word, e.g., 'Hello'."
-  default     = "Hello"  # If not provided, defaults to "Hello".
-}
-```
-
-Explanation of the variable blocks:
-
-- `variable "recipient" {` Defines an input variable named recipient.
-
-- `type = string` Constrains the variable to accept only string values.
-
-- `description = "..."` Documents the purpose of the variable (used by the Registry and IDE integrations).
-
-- `# No default; this makes the variable required.` Because no `default` is set, the user must provide a value for recipient when calling the module.
-
-- `variable "salutation" {` Defines a second input variable.
-
-- `default = "Hello"` Provides a fallback value. The user may omit this argument, in which case "Hello" is used.
-
-#### Step 3: Create `modules/greeting/outputs.tf`
-
-```hcl
-# Exposes the path of the created file to the parent module.
-
-output "file_path" {
-  value       = local_file.greeting_file.filename
-  description = "The path to the greeting file."
-}
-```
-
-Explanation of the output block:
-
-- `output "file_path" {` Declares an output value named `file_path`.
-
-- `value = local_file.greeting_file.filename` The value to export. It references the `filename` attribute of the `local_file.greeting_file` resource we created in `main.tf`.
-
-- `description` Documents the output.
-
-#### Step 4: Create the root module `main.tf`
-
-```hcl
-terraform {
-  required_providers {
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.5"
-    }
-  }
-}
-
-# Call the child module from the local filesystem.
-
-module "my_greeting" {
-  source = "./modules/greeting"  # The relative path to the module directory
-
-  # Pass a value for the required 'recipient' variable
-  recipient = "Terraform Student"
-  # 'salutation' is optional; we override the default "Hello" with "Welcome"
-  salutation = "Welcome"
-}
-
-# Output the path of the file created inside the module, accessible via module.<NAME>.<OUTPUT>
-output "greeting_file_path" {
-  value = module.my_greeting.file_path
-}
-```
-
-Explanation of the root module:
-
-- `terraform { ... }` Sets up the required provider (`local`) with a version constraint.
-
-- `module "my_greeting" {` Creates a child module instance named `my_greeting`.
-
-- `source = "./modules/greeting"` Tells Terraform the module code lives in the ./modules/greeting directory relative to the root module.
-
-- `recipient = "Terraform Student"` Sets the `recipient` input variable of the child module to the string "Terraform Student".
-
-- `salutation = "Welcome"` Overrides the default `salutation` value; replaces "Hello" with "Welcome".
-
-- `output "greeting_file_path" {` Creates an output in the root module that will display the path of the file created by the child module.
-
-- `value = module.my_greeting.file_path` Uses the `module.MODULE_NAME.OUTPUT_NAME` syntax to reference the child module's output `file_path`.
-
-#### Step 5: Run the workflow
-
-```bash
-terraform init
-terraform plan
-terraform apply -auto-approve
-```
-
-Observe that the file `modules/greeting/greeting.txt` is created with content "Welcome, Terraform Student!".
-
----
-
-### 5a.7: Module design patterns and best practices
-
-Before you publish or reuse a module, choose a clear role for it. Modules generally fall into two patterns:
-
-- **Leaf modules (resource modules):** Encapsulate a small, well-scoped set of resources (for example, a single database, an S3-backed static website). These are low-level building blocks intended to be composed.
-- **Composition modules (service modules):** Combine multiple leaf modules into an opinionated higher-level component (for example, `web-service` that wires load balancers, autoscaling groups, and security groups together). These are what application teams consume directly.
-
-#### Design guidance:
-
-- Prefer small, focused leaf modules with simple, well-documented inputs and outputs. This keeps reuse flexible.
-- Avoid exposing internal resource names or implementation-specific attributes as outputs; instead export stable logical values (IDs, endpoints, connection strings) that callers need.
-- Keep module interfaces stable. Bump versions with semantic versioning and document breaking changes in the `CHANGELOG`.
-- Provide `examples/` that show minimal and recommended usage (one example for simple usage, one for production-like usage).
-- Use `required_providers` in the module's `terraform` block to document provider requirements, but do not hard-code provider configuration inside child modules — let the root module provide the provider configs and use `providers` mappings when needed.
-
-#### Testing and publishing:
-
-- Validate modules with `terraform validate` and `terraform plan` in your example folders. For unit-style tests, use Terratest (Go) or kitchen-terraform; for lightweight checks, run `terraform fmt` and `tflint` in CI.
-- Tag releases for registry or git-hosted modules. Use tags (vX.Y.Z) so callers can pin modules to stable references.
-- Document inputs, outputs, and permissions (IAM roles the module requires) clearly in the `README.md`.
-
-Now a short quiz to check understanding.
-
----
-
-### 5a.8: Mini-Quiz: Module Sources
-
-1. True/False: When a module is sourced from a local path (e.g., `"./modules/network"`), you must run `terraform get` to download it before use.
-
-2. Multiple Choice: Which of the following is a valid module source for a module hosted on the public Terraform Registry?
-
-```
-A. "registry.terraform.io/hashicorp/consul/aws"
-B. "hashicorp/consul/aws"
-C. "aws/consul/hashicorp"
-D. "consul/aws"
-```
-
-3. Multiple Answer: Which files are part of the standard module structure? **(Select FOUR)**
-
-```
-A. main.tf
-B. variables.tf
-C. terraform.tfstate
-D. outputs.tf
-E. README.md
-```
+> **Exam trap:** `README.md`, `variables.tf`, and `outputs.tf` are **strongly recommended conventions**, not strict runtime requirements. Terraform will happily execute a module that contains only `main.tf` (as long as it has valid HCL). However, `README.md` is what makes the module usable by teammates and renders its homepage on the Terraform Registry.
+
+### 5a.4: Module Design Patterns (Leaf vs Composition)
+
+As your codebase grows, keep modules clean by picking one of two clear roles:
+
+- **Leaf (resource) modules:** Wrap a small, cohesive set of resources (for example, an encrypted S3 bucket with logging and lifecycle rules). Keep them small and composable.
+- **Composition (service) modules:** Combine multiple leaf modules into an opinionated application stack (for example, `web-service` combining networking, load balancing, and compute).
+- **Avoid deep nesting:** HashiCorp advises against deeply nested module chains (A calls B calls C calls D). Pass outputs between sibling modules from the root or composition layer instead.
+
+### 5a.5: Hands-On Lab: Sourcing a Local Module
+
+**Runnable example:** [`examples/05a-local-module/`](./examples/05a-local-module/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
+
+Inspect [`main.tf`](./examples/05a-local-module/main.tf) and the child module files inside [`modules/greeting/`](./examples/05a-local-module/modules/greeting/main.tf) (`main.tf`, `variables.tf`, `outputs.tf`). Notice how the child module requires `recipient` (no default), makes `salutation` optional (`default = "Hello"`), uses `${path.module}` so its file path stays relative to the child module directory, and exports `file_path` via `outputs.tf`.
+
+**Steps:**
+
+1. Change into the lab directory, initialize, and apply:
+   ```bash
+   cd examples/05a-local-module
+   terraform init
+   terraform plan
+   terraform apply -auto-approve
+   ```
+2. Verify the output and generated file:
+   ```bash
+   cat modules/greeting/greeting.txt
+   ```
+   You will see `Welcome, Terraform Student!`.
+3. Edit `modules/greeting/main.tf` slightly (for example, add a second exclamation mark) and run `terraform plan` **without** re-running `terraform init`. Notice Terraform picks up local module changes immediately! Revert your edit and clean up:
+   ```bash
+   terraform destroy -auto-approve
+   ```
+
+### 5a.6: Mini-Quiz: Module Sources
+
+#### Question O5-MQ01 (`5a` | `true-false`)
+True or False: When a module is sourced from a local filesystem path such as `"./modules/network"`, you must run `terraform get` to download a cached copy before Terraform can read edits made to its `.tf` files.
+
+#### Question O5-MQ02 (`5a` | `single`)
+Which of the following is a valid `source` address for a module published in the public Terraform Registry?
+- A. `"https://registry.terraform.io/hashicorp/consul/aws"`
+- B. `"hashicorp/consul/aws"`
+- C. `"aws/consul/hashicorp"`
+- D. `"consul/aws"`
+
+#### Question O5-MQ03 (`5a` | `multi(4)`)
+Which FOUR files belong to HashiCorp's recommended standard module structure? (Select FOUR)
+- A. `main.tf`
+- B. `variables.tf`
+- C. `terraform.tfstate`
+- D. `outputs.tf`
+- E. `README.md`
 
 <details>
+<summary>Show Answers (5a Mini-Quiz)</summary>
 
-<summary>Show answers</summary>
+- **O5-MQ01: False**
+  - **Explanation:** Local path modules are read directly from disk on every run. You do need `terraform init` when first adding a new `module` block so Terraform registers it, but there is no remote download step and edits to local module files take effect immediately on the next `plan` or `apply`.
+  - **Source:** [Module Sources: Local Paths (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources#local-paths)
 
-**Answers & brief explanations**
+- **O5-MQ02: B (`"hashicorp/consul/aws"`)**
+  - **Explanation:** Public Terraform Registry module addresses follow `<NAMESPACE>/<NAME>/<PROVIDER>`, optionally prefixed with `registry.terraform.io/` (never `https://`, which makes **A** an HTTP URL archive source instead of a Registry source!). **C** reverses the segment order, and **D** is missing the namespace segment.
+  - **Source:** [Module Sources: Terraform Registry (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources#terraform-registry)
 
-1. **False.** Local modules are loaded from the filesystem, so there is nothing to download.
-
-2. **B.** The shorthand registry format is `NAMESPACE/MODULE_NAME/PROVIDER`. The longer form would be `registry.terraform.io/hashicorp/consul/aws`, but the registry hostname can usually be omitted.
-
-3. **A, B, D, E.** The standard reusable module layout includes `main.tf`, `variables.tf`, `outputs.tf`, and `README.md`. `terraform.tfstate` belongs to the root working directory, not the module package.
-
-> `README.md` is not required for Terraform to execute the module, but it is the file that makes the module understandable to other humans. Think of it as the difference between "this works" and "this works, and here's how not to set it on fire."
-
-
+- **O5-MQ03: A, B, D, E**
+  - **Explanation:** Standard reusable modules contain `main.tf`, `variables.tf`, `outputs.tf`, and `README.md` (along with optional `LICENSE`, `modules/`, and `examples/`). `terraform.tfstate` (**C**) is runtime state for a root deployment and must **never** be packaged inside a reusable module.
+  - **Source:** [Standard Module Structure (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/structure)
 
 </details>
 
+---
+
 ## Objective 5b: Describe variable scope within modules
 
-*Source: [`Manage values in modules`](https://developer.hashicorp.com/terraform/language/v1.12.x/values), [`Build and use a Local Module`](https://developer.hashicorp.com/terraform/tutorials/modules/module-create), [`Module Block Reference`](https://developer.hashicorp.com/terraform/language/v1.12.x/block/module)*
+*Primary sources: [Input Variables (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/variables), [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs), [Providers Within Modules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)*
 
-### 5b.1: Variable Scoping
+Imagine two neighbouring apartments in the same building. Apartment A cannot reach through the drywall to grab a coffee mug from Apartment B's kitchen. If Apartment A wants to share something with Apartment B, it hands it out the front door to the building concierge (the parent module), and the concierge delivers it to Apartment B.
 
-Each Terraform module has its own **namespace**. Variables defined in a child module are local to that module. They cannot be directly accessed by the parent or sibling modules.
+That is **module encapsulation** in Terraform. Every module has its own completely isolated namespace for `resource`, `data`, `variable`, `local`, and `output` names.
 
-The only way to pass data between modules is:
+### 5b.1: How Data Flows Between Modules
 
-- **Parent → Child:** Via input variables (arguments in the `module` block).
+There are only **two legal doorways** across a module boundary:
 
-- **Child → Parent:** Via output values (referenced as `module.NAME.OUTPUT`).
+1. **Parent -> Child (Inputs):** The child declares `variable "vpc_id" {}` blocks, and the parent passes values as arguments inside the `module` block.
+2. **Child -> Parent (Outputs):** The child declares `output "subnet_ids" {}` blocks, and the parent reads them as `module.<MODULE_NAME>.<OUTPUT_NAME>`.
 
-No direct sibling communication. To pass data between two sibling modules, you must route it through the root module: 
-> Module A outputs a value → Root module captures it → Root module passes it as an input to Module B.
+There is **NO direct sibling-to-sibling access**, **NO reaching from a root module directly into a child's internal resources** (like `module.network.aws_vpc.main.id` -> ERROR!), and **NO reading root module outputs from inside a child module**.
+
+To connect two sibling modules, the parent routes the output of Module A into an input of Module B:
 
 ```hcl
 module "network" {
   source = "./modules/network"
 }
+
 module "compute" {
   source = "./modules/compute"
-  vpc_id = module.network.vpc_id   # Root routes data from network to compute
+  vpc_id = module.network.vpc_id # Parent routes output from network -> input of compute
 }
 ```
 
-### 5b.2: Variable Input Interface
+### 5b.2: Input Requirements and Output Visibility
 
-When you call a child module, the argument values in the `module` block are matched to the `variable` declarations inside the child module by name.
-
-```hcl
-# Inside child module
-variable "instance_type" { ... }
-variable "instance_count" { ... }
-```
-
-```hcl
-# In parent
-module "web" {
-  source = "./modules/web"
-  instance_type = "t3.micro"    # Maps to variable "instance_type"
-  instance_count = 3            # Maps to variable "instance_count"
-}
-```
-
-**Requirements:**
-
-- Variables without a `default` are required. The parent must provide them.
-
-- Variables with a `default` are optional. The parent may omit them.
-
-- The types must match. Terraform will attempt automatic conversion.
-
-- Variables marked `sensitive` will have their values redacted in plan output, but the parent can still pass them.
-
-### 5b.3: Output Values
-
-A module's outputs are accessed by the parent using `module.MODULE_NAME.OUTPUT_NAME`.
-
-```hcl
-output "instance_ids" {
-  value = module.web.instance_ids
-}
-```
-
-**Key distinction:** Only the root module outputs are displayed in the CLI after `apply`. Child module outputs are not displayed unless explicitly output by the root module.
-
-### 5b.4: Provider Scoping
-
-By default, a child module inherits the default (non-aliased) provider configurations from its parent. It does not need to declare a `provider` block.
-
-If a child module needs a different provider configuration (e.g., different region or different account), the parent must pass it explicitly using the `providers` argument in the `module` block:
-
-```hcl
-provider "aws" {
-  alias  = "west"
-  region = "us-west-2"
-}
-
-module "app_west" {
-  source = "./modules/app"
-  providers = {
-    aws = aws.west    # The child's default 'aws' provider is mapped to this aliased config
+- **Required vs optional inputs:** Inside a child module, any `variable` with **no `default`** is required; calling the module without setting it fails validation. Variables with a `default` are optional.
+- **Root vs child output display (favourite exam trap!):** After `terraform apply`, Terraform **ONLY prints outputs declared in the root module** to the CLI. Child module outputs are internal return values for the parent; if you want a child module's output printed in the terminal (or accessible via `terraform output`), the root module must explicitly re-export it in its own `output` block:
+  ```hcl
+  output "vpc_id" {
+    value = module.network.vpc_id
   }
+  ```
+
+### 5b.3: Provider Inheritance vs Explicit `providers` Mapping
+
+How do child modules know which AWS region or cloud account to talk to?
+
+- **Default inheritance:** By default, a child module automatically inherits the **default (non-aliased)** provider configurations from its parent. The child module does **not** need its own `provider` block.
+- **Best practice for child modules:** A child module SHOULD declare `terraform { required_providers { ... } }` to state which providers and minimum versions it requires, and SHOULD **NOT** hardcode `provider "aws" { region = ... }` blocks inside itself. Why? Because hardcoded `provider` blocks inside child modules break `count`, `for_each`, and multi-region reuse!
+- **Explicit `providers` mapping:** When you need a child module to use an **aliased** provider (for example, deploying a disaster-recovery replica into `us-west-2`), the parent defines the aliased provider and passes it via the plural `providers = { ... }` meta-argument:
+  ```hcl
+  provider "aws" {
+    region = "us-east-1"
+  }
+
+  provider "aws" {
+    alias  = "west"
+    region = "us-west-2"
+  }
+
+  module "app_west" {
+    source = "./modules/app"
+    providers = {
+      aws = aws.west # Maps child's default 'aws' provider to parent's aws.west
+    }
+  }
+  ```
+
+### 5b.4: Hands-On Lab: Sibling Isolation & Parent Routing
+
+**Runnable example:** [`examples/05b-module-variable-scope/`](./examples/05b-module-variable-scope/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
+
+Open [`main.tf`](./examples/05b-module-variable-scope/main.tf) to see two sibling modules (`modules/producer` using `random_pet` and `modules/consumer` using `local_file`). The root module takes `module.producer.pet_name` and passes it into `module.consumer` as `base_name`.
+
+**Steps:**
+
+1. Run the lab:
+   ```bash
+   cd examples/05b-module-variable-scope
+   terraform init
+   terraform apply -auto-approve
+   ```
+2. Check the output `generated_record_path`: notice `pet_name` itself was NOT printed in the CLI because only the child `producer` declared it, while `generated_record_path` WAS printed because the root module re-exported `module.consumer.record_path`!
+3. Clean up:
+   ```bash
+   terraform destroy -auto-approve
+   ```
+
+### 5b.5: Mini-Quiz: Variable Scope
+
+#### Question O5-MQ04 (`5b` | `true-false`)
+True or False: A child module can directly reference a sibling module's output value without passing it through the parent module.
+
+#### Question O5-MQ05 (`5b` | `single`)
+How does a child module receive configuration values from its parent module?
+- A. By directly reading the parent module's `output` blocks
+- B. By declaring `input` blocks inside the child module
+- C. By declaring `variable` blocks inside the child module and accepting values passed as arguments in the parent's `module` block
+- D. By reading the parent's local `terraform.tfvars` file directly
+
+#### Question O5-MQ06 (`5b` | `true-false`)
+True or False: If a child module does not contain a `provider` configuration block, it cannot manage any resources.
+
+<details>
+<summary>Show Answers (5b Mini-Quiz)</summary>
+
+- **O5-MQ04: False**
+  - **Explanation:** Sibling modules are completely isolated from one another. The parent module must capture Module A's output (`module.a.some_value`) and pass it into Module B as an input argument.
+  - **Source:** [Module Composition (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/composition)
+
+- **O5-MQ05: C (Declaring `variable` blocks in the child and passing arguments in the `module` block)**
+  - **Explanation:** Input variables are the official input interface of a module. Children cannot read parent outputs (**A**), Terraform has no `input` block keyword (**B**), and `.tfvars` files only populate root module variables (**D**).
+  - **Source:** [Calling a Child Module (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax)
+
+- **O5-MQ06: False**
+  - **Explanation:** A child module automatically inherits the parent's default (non-aliased) provider configurations. In fact, leaving configured `provider` blocks out of child modules is HashiCorp's recommended best practice.
+  - **Source:** [Providers Within Modules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)
+
+</details>
+
+---
+
+## Objective 5c: Use modules in configuration
+
+*Primary sources: [Module Block Syntax (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax), [Module Meta-Arguments (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax#meta-arguments)*
+
+### 5c.1: Module Meta-Arguments (`count`, `for_each`, `depends_on`, `providers`)
+
+Since Terraform 0.13, `module` blocks support four core meta-arguments (notice what is **NOT** on this list: `lifecycle` and singular `provider` are NOT valid on `module` blocks!):
+
+1. **`count`:** Stamps out `N` indexed copies (`module.server[0]`, `module.server[1]`) or acts as an on/off feature flag (`count = var.enabled ? 1 : 0`).
+2. **`for_each`:** Stamps out named copies keyed by a map or `set(string)` (`module.documents["alpha"]`, `module.documents["beta"]`). Just like on resources, prefer `for_each` over `count` whenever module instances have distinct identities so removing one item does not shift indices and recreate the others!
+3. **`depends_on`:** Forces every resource inside this module to wait until another resource or module in the **parent** finishes. Remember: parent-level `depends_on` cannot point to an internal resource hidden inside another child module; it points to objects visible in the parent (`module.database`, `aws_iam_policy.base`).
+4. **`providers`:** Maps child provider names to parent provider configurations (including aliased providers).
+
+**Reading outputs from a `for_each` module:**
+When a module uses `for_each`, `module.<NAME>` becomes a map of module objects, each exposing only its declared `output` names:
+
+```hcl
+output "created_files" {
+  value = { for k, m in module.documents : k => m.file_path }
 }
 ```
 
-We will cover this in depth in Objective 5c.
+> **Common beginner bug:** Trying to write `m.this.filename` (reaching straight into `resource "local_file" "this"` inside the child module) fails validation! You MUST declare `output "file_path"` inside the child module and read `m.file_path`.
 
-Deeper example: child declares provider requirement, parent supplies configurations:
+### 5c.2: Hands-On Lab: Multi-Instance Module with `for_each`
 
-In the child module (`modules/app/terraform {}`):
+**Runnable example:** [`examples/05c-module-for-each/`](./examples/05c-module-for-each/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
+
+Inspect [`main.tf`](./examples/05c-module-for-each/main.tf) and [`modules/named_file/`](./examples/05c-module-for-each/modules/named_file/main.tf) (`variables.tf`, `main.tf`, `outputs.tf`). Notice how `modules/named_file/outputs.tf` exposes `output "file_path"`, allowing the root module to collect all three paths cleanly with `{ for k, m in module.documents : k => m.file_path }`.
+
+**Steps:**
+
+1. Run the lab:
+   ```bash
+   cd examples/05c-module-for-each
+   terraform init
+   terraform apply -auto-approve
+   ```
+2. Observe the three distinct module instances in the apply log (`module.documents["alpha"]`, `module.documents["beta"]`, `module.documents["gamma"]`) and inspect the `created_files` output map.
+3. Clean up:
+   ```bash
+   terraform destroy -auto-approve
+   ```
+
+### 5c.3: Multi-Region AWS Provider Mapping Pattern (Reference Example)
+
+*Cloud snippet (`🧪 syntax-only` | Provider: `hashicorp/aws >= 5.0` | Auth: AWS credentials | Cost: minimal S3 storage if applied | Cleanup: `terraform destroy`)*
+
+Notice that in modern AWS provider versions (v4+), S3 buckets no longer use the deprecated inline `acl = "private"` argument on `aws_s3_bucket` (access control is managed via separate `aws_s3_bucket_ownership_controls` / `aws_s3_bucket_public_access_block` resources).
 
 ```hcl
+# Child module: modules/bucket/main.tf
 terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 4.0"
+      version = ">= 5.0"
     }
   }
 }
-```
 
-Child resources reference the `aws` provider normally:
-
-```hcl
-resource "aws_s3_bucket" "assets" {
-  bucket = var.bucket_name
-}
-```
-
-In the parent module, provide one or more `aws` configurations and map them if needed:
-
-```hcl
-provider "aws" {
-  region = "us-east-1"
-}
-
-provider "aws" {
-  alias  = "replica"
-  region = "us-west-2"
-}
-
-module "primary_app" {
-  source = "./modules/app"
-  # uses default aws provider
-}
-
-module "replica_app" {
-  source = "./modules/app"
-  providers = {
-    aws = aws.replica  # map the child's 'aws' provider to the aliased config
-  }
-}
-```
-
-**Important notes:**
-
-- The child module should declare `required_providers` to document the providers it needs. The actual provider configuration (credentials, region, alias) is supplied by the parent.
-- The `providers` map in a `module` block maps provider names used in the child to provider configuration objects from the parent. This is how you run the same module in multiple regions/accounts.
-
----
-
-### 5b.5: Hands-On Lab: Variable Scoping
-
-Goal: Demonstrate that sibling modules cannot directly access each other's variables.
-
-Directory structure:
-
-```text
-obj5b-lab/
-├── main.tf
-├── modules/
-│   ├── producer/
-│   │   ├── main.tf
-│   │   └── outputs.tf
-│   └── consumer/
-│       ├── variables.tf
-│       └── main.tf
-```
-
-**Producer module (`modules/producer/main.tf`):**
-
-```hcl
-# This module generates a random pet name and exposes it as an output.
-resource "random_pet" "name" {
-  length = 2
-}
-```
-
-**Producer module (`modules/producer/outputs.tf`):**
-
-```hcl
-# The generated pet name is exported so the parent module can use it.
-output "pet_name" {
-  value = random_pet.name.id
-}
-```
-
-**Consumer module (`modules/consumer/variables.tf`):**
-
-```hcl
-# This module expects a name to be passed in from the parent.
-variable "base_name" {
+variable "bucket_name" {
   type = string
-  description = "A name prefix for the file."
-}
-```
-
-**Consumer module (`modules/consumer/main.tf`):**
-
-```hcl
-# Creates a file whose name is based on the input variable.
-resource "local_file" "record" {
-  filename = "${path.module}/${var.base_name}.txt"
-  content  = "Record for ${var.base_name}"
-}
-```
-
-**Root module (`main.tf`):**
-
-```hcl
-terraform {
-  required_providers {
-    random = { source = "hashicorp/random", version = "~> 3.6" }
-    local  = { source = "hashicorp/local", version = "~> 2.5" }
-  }
 }
 
-module "producer" {
-  source = "./modules/producer"
-  # No input variables needed; random_pet requires no inputs.
-}
-
-module "consumer" {
-  source    = "./modules/consumer"
-  # Pass the pet name from producer into the consumer.
-  # This demonstrates parent routing data between sibling modules.
-  base_name = module.producer.pet_name
-}
-
-# The consumer module's output could be exposed here, but we don't have one yet. We'll just apply.
-```
-
-#### Steps:
-
-1. `terraform init`
-
-2. `terraform apply -auto-approve`
-
-3. Observe that the consumer module creates a file like `modules/consumer/<pet-name>.txt`.
-
-4. If you attempt to reference `module.producer.pet_name` inside the consumer module (without passing it as a variable), Terraform would throw an error because variables are scoped per module.
-
----
-
-### 5b.6: Mini-Quiz: Variable Scope
-
-1. True/False: A child module can directly access a sibling module's output values without the parent's intervention.
-
-2. Multiple Choice: How does a child module receive data from its parent?
-
-```
-A. By reading the parent's output blocks directly.
-B. Via input blocks in the child.
-C. Through input variables declared in the child and passed as arguments in the module block.
-D. By using the terraform_remote_state data source.
-```
-
-3. True/False: If a child module does not define any `provider` block, it cannot use any resources.
-
-<details>
-<summary>Show answers</summary>
-
-**Answers & brief explanations**
-
-1. **False.** Sibling modules cannot directly access each other's variables or outputs. Data must be passed through the parent module.
-2. **C.** The child module defines input variables, and the parent module passes values to those variables in the `module` block.
-
-3. **False.** A child module can still use resources because it inherits the parent's default provider configuration. The child only needs its own provider block when it must define a provider configuration that is different from the parent, and even then that configuration should usually live in the parent and be passed in with `providers`.
-
-</details>
-
-
-## Objective 5c: Use modules in configuration
-
-*Source: [`Use registry modules in your configuration`](https://developer.hashicorp.com/terraform/tutorials/modules/module-use), [`Output Block Reference`](https://developer.hashicorp.com/terraform/language/v1.12.x/block/output), [`Module Composition`](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/composition), [`Manage values in modules`](https://developer.hashicorp.com/terraform/language/v1.12.x/values)*
-
-### 5c.1: Calling a Module
-
-The `module` block syntax:
-
-```hcl
-module "NAME" {
-  source = "SOURCE"
-  version = "VERSION"   # optional for registries
-
-  INPUT_VARIABLE_NAME = VALUE
-  ...
-}
-```
-
-- `NAME`: Unique identifier within the parent module. Used to reference the module's outputs.
-
-- `source`: Location of the module code (required).
-
-- `version`: (Optional) Version constraint string for registry modules.
-
-Input variable assignments: Key-value pairs mapping child variable names to values.
-
----
-
-### 5c.2: Multi-Instance Modules: `count` and `for_each`
-
-You can create multiple instances of a module using `count` or `for_each` (Terraform 0.13+).
-
-**Using `count`:**
-
-```hcl
-module "server" {
-  source   = "./modules/server"
-  count    = 3
-  hostname = "server-${count.index}"
-}
-```
-
-This creates three instances of the module: `module.server[0]`, `module.server[1]`, `module.server[2]`.
-
-**Using `for_each`:**
-
-```hcl
-module "server" {
-  source   = "./modules/server"
-  for_each = toset(["web", "db", "cache"])
-  hostname = each.key
-}
-```
-
-This creates `module.server["web"]`, `module.server["db"]`, `module.server["cache"]`.
-
-**Accessing outputs from multi-instance modules:**
-
-```hcl
-output "all_ips" {
-  value = [for s in module.server : s.private_ip]
-}
-```
-
-### 5c.3: Explicit Dependencies (depends_on)
-
-Module blocks support `depends_on` to ensure ordering when implicit references don't capture the dependency.
-
-```hcl
-module "database" {
-  source = "./modules/db"
-}
-
-module "app" {
-  source     = "./modules/app"
-  depends_on = [module.database]
-}
-```
-
-This ensures `module.database` is fully applied before `module.app` starts, even if no attributes are directly referenced.
-
----
-
-### 5c.4: Providers and Modules
-
-**Default inheritance:** Child modules implicitly inherit the default (non-aliased) provider configurations from the parent. They do not need to declare a `provider` block.
-
-**Passing explicit providers:** Use the `providers` argument in the `module` block to map a child's provider name to a specific configuration from the parent.
-
-```hcl
-provider "aws" {
-  region = "us-east-1"
-}
-
-provider "aws" {
-  alias  = "replica"
-  region = "us-west-2"
-}
-
-module "primary" {
-  source = "./modules/app"
-  # No providers argument; uses the default 'aws' provider.
-}
-
-module "replica" {
-  source = "./modules/app"
-  providers = {
-    aws = aws.replica
-  }
-}
-```
-
-In the child module, resources using `aws` will use the corresponding provider passed by the parent.
-
-**Important Note:** A child module should not contain a configured `provider` block (with credentials, region, etc.). It may include a `terraform { required_providers { ... } }` block to declare which providers and versions it needs, but actual provider configuration should live in the root (parent) module and be passed in via the `providers` map when needed.
-
-Why configuring providers inside child modules is problematic:
-
-- Provider configurations are global to an execution; when modules attempt to configure providers locally it can create ambiguous or conflicting configurations, especially when the module is instantiated multiple times with `count` or `for_each` or when different instances need different provider configurations. Keeping provider configuration in the root module preserves a single source of truth and makes multi-instance and aliased-provider scenarios predictable.
-
----
-
-### 5c.5: Hands-On Lab: Using a Module with Multiple Instances
-
-We'll create a module that generates a custom-named file, then use it multiple times with `for_each`.
-
-Module structure:
-
-```text
-obj5c-lab/
-├── main.tf
-└── modules/
-    └── named_file/
-        ├── variables.tf
-        └── main.tf
-```
-
-**Module `variables.tf` (`modules/named_file/variables.tf`):**
-
-```hcl
-variable "file_name" {
-  type        = string
-  description = "The name of the file to create (without extension)."
-}
-variable "suffix" {
-  type        = string
-  description = "A suffix to append to the filename."
-}
-```
-
-**Module `main.tf` (`modules/named_file/main.tf`):**
-
-```hcl
-resource "local_file" "this" {
-  filename = "${path.module}/${var.file_name}_${var.suffix}.txt"
-  content  = "File created by module instance for ${var.file_name}."
-}
-```
-
-**Root (`main.tf`):**
-
-```hcl
-terraform {
-  required_providers {
-    local = { source = "hashicorp/local", version = "~> 2.5" }
-  }
-}
-
-locals {
-  common_suffix = "v2"
-}
-
-module "documents" {
-  source   = "./modules/named_file"
-  for_each = toset(["alpha", "beta", "gamma"])
-
-  file_name = each.key           # Passes the set element as file_name
-  suffix    = local.common_suffix # Uses the local value for suffix
-}
-
-output "created_files" {
-  value = { for k, m in module.documents : k => m.this.filename }
-}
-```
-
-**Explanation of root `main.tf`:**
-
-- `terraform { ... }` — Sets up the required `local` provider.
-
-- `locals { common_suffix = "v2" }` — Defines a local value `common_suffix` that can be reused throughout this module.
-
-- `module "documents" {` — Creates a child module instance (or set of instances) named `documents`.
-
-- `source = "./modules/named_file"` — Points to the module directory.
-
-- `for_each = toset(["alpha", "beta", "gamma"])` — Iterates over a set of three strings, creating three instances of the module. The key (each.key) is one of the strings.
-
-- `file_name = each.key` — Passes the iteration key as the `file_name` input variable.
-
-- `suffix = local.common_suffix` — Passes the local value `common_suffix` as the `suffix` input.
-
-- `output "created_files" {` — Creates an output in the root module that shows all created filenames.
-
-- `value = { for k, m in module.documents : k => m.this.filename }` — Uses a `for` expression to iterate over the module instances. For each instance (referenced by m), it retrieves the filename attribute of the local_file.this resource inside that module instance.
-
-Run `terraform init && terraform apply -auto-approve` to see three files created.
-
----
-
-### 5c.6: Hands-On Lab — Provider scoping and multi-region module instances
-
-Goal: Run the same reusable module in two AWS regions by mapping provider configurations from the parent module into child modules.
-
-Directory structure:
-
-```text
-obj5c-provider-lab/
-├── main.tf
-└── modules/
-    └── bucket/
-        ├── main.tf
-        └── variables.tf
-```
-
-Child module (`modules/bucket/main.tf`):
-
-```hcl
-terraform {
-  required_providers {
-    aws = { source = "hashicorp/aws" }
-  }
-}
-
-variable "bucket_name" { type = string }
-
-resource "aws_s3_bucket" "b" {
+resource "aws_s3_bucket" "this" {
   bucket = var.bucket_name
-  acl    = "private"
 }
 
 output "bucket_arn" {
-  value = aws_s3_bucket.b.arn
+  value = aws_s3_bucket.this.arn
 }
 ```
 
-Parent/root (`main.tf`):
-
 ```hcl
+# Root module: main.tf
 provider "aws" {
   region = "us-east-1"
 }
@@ -888,424 +372,431 @@ provider "aws" {
 }
 
 module "east_bucket" {
-  source = "./modules/bucket"
-  bucket_name = "my-app-east-123"
-  # uses default aws provider (us-east-1)
+  source      = "./modules/bucket"
+  bucket_name = "my-org-east-assets-2026"
+  # Inherits default 'aws' provider (us-east-1)
 }
 
 module "west_bucket" {
-  source = "./modules/bucket"
-  bucket_name = "my-app-west-123"
+  source      = "./modules/bucket"
+  bucket_name = "my-org-west-assets-2026"
   providers = {
-    aws = aws.west  # map child's 'aws' to the aliased parent provider
+    aws = aws.west # Maps child's default 'aws' to parent's aliased aws.west
   }
 }
-
-output "east_arn" { value = module.east_bucket.bucket_arn }
-output "west_arn" { value = module.west_bucket.bucket_arn }
 ```
 
-Steps:
+### 5c.4: Mini-Quiz: Using Modules in Configuration
 
-1. `terraform init`
-2. `terraform plan` — verify two buckets will be created in different regions.
-3. `terraform apply -auto-approve`
-4. Confirm outputs show two different ARNs for each region.
+#### Question O5-MQ07 (`5c` | `true-false`)
+True or False: The `providers` meta-argument inside a `module` block maps provider names expected by the child module to specific provider configurations defined in the parent module.
 
-**Important Notes:**
+#### Question O5-MQ08 (`5c` | `single`)
+You need to deploy three instances of a child module, each identified by a unique environment name (`"dev"`, `"staging"`, `"prod"`). Which approach is recommended?
+- A. Use `count = 3` and index into a list with `count.index`.
+- B. Use `for_each = toset(["dev", "staging", "prod"])` on the `module` block and pass `each.key`.
+- C. Copy and paste the same `module` block three times with identical names.
+- D. Declare three separate provider aliases even though all environments live in one region and account.
 
-- The child declares `required_providers { aws = ... }` but does not configure credentials or region — the parent supplies those via provider blocks and the `providers` map.
-- This pattern is how you run the same module across multiple accounts/regions safely.
-
----
-
-### 5c.7: Mini-Quiz - Using Modules in Configuration
-
-1. True/False: The `providers` argument inside a `module` block is used to map provider names from the child module to provider configurations in the parent.
-
-2. Multiple Choice: You want to create three copies of a module, each with a different name. Which approach is most appropriate?
-
-```
-A. count = 3 with count.index to differentiate.
-B. for_each = toset(["a","b","c"]) with each.key.
-C. Copy-paste the module block three times.
-D. Use a provider alias.
-```
-
-3. Multiple Answer: Which meta-arguments are available on a module block? (Select THREE)
-
-```
-A. depends_on
-B. lifecycle
-C. count
-D. for_each
-E. provider
-```
+#### Question O5-MQ09 (`5c` | `multi(3)`)
+Which THREE meta-arguments are supported directly on a `module` block? (Select THREE)
+- A. `depends_on`
+- B. `lifecycle`
+- C. `count`
+- D. `for_each`
+- E. `provider`
 
 <details>
+<summary>Show Answers (5c Mini-Quiz)</summary>
 
-<summary>Show answers</summary>
+- **O5-MQ07: True**
+  - **Explanation:** The `providers` map explicitly hands parent provider configurations (including aliased ones like `aws.west`) to the child module so the child never has to hardcode regions or credentials.
+  - **Source:** [Providers Within Modules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)
 
-**Answers & brief explanations**
+- **O5-MQ08: B (`for_each = toset(["dev", "staging", "prod"])`)**
+  - **Explanation:** `for_each` addresses each module instance by its stable string key (`module.app["dev"]`, `module.app["prod"]`), preventing index-shifting headaches if an environment is added or removed later. Using `count` (**A**) relies on fragile numeric indices, duplicate module block names (**C**) fail validation, and provider aliases (**D**) are for different accounts/regions, not naming instances.
+  - **Source:** [Module Meta-Arguments (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax#meta-arguments)
 
-1. **True.** The `providers` argument allows you to specify which provider configuration the child module should use for its provider references.
-
-2. **B.** Using `for_each` with a set of unique identifiers is the most appropriate way to create multiple instances of a module with different names.
-
-3. **A, C, D.** The meta-arguments available on a module block include `depends_on`, `count`, and `for_each`. The `lifecycle` meta-argument is not valid on a module block, and `provider` is not a meta-argument; instead, you use the `providers` argument to specify provider configurations for the child module.
+- **O5-MQ09: A, C, D (`depends_on`, `count`, `for_each`)**
+  - **Explanation:** Valid `module` meta-arguments are `source`, `version` (registry only), `count`, `for_each`, `depends_on`, and `providers` (plural!). `lifecycle` (**B**) only works on `resource`/`data` blocks, and singular `provider` (**E**) is for resources, not modules.
+  - **Source:** [Module Meta-Arguments (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax#meta-arguments)
 
 </details>
 
+---
 
 ## Objective 5d: Manage module versions
 
-*Source: [`Use registry modules in configuration`](https://developer.hashicorp.com/terraform/tutorials/modules/module-use), [`Module block reference: version argument`](https://developer.hashicorp.com/terraform/language/v1.12.x/block/module#version)*
+*Primary sources: [Module Block `version` Argument (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax#version), [Dependency Lock File (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/files/dependency-lock)*
 
-### 5d.1: Version Constraints for Modules
+Imagine your team uses a community VPC module from the Terraform Registry and forgets to write a `version` line. You run `terraform init` in January and get `v5.1.0`. Your teammate clones the repo in April after the module author publishes breaking release `v6.0.0`, runs `terraform init`, and suddenly their `terraform plan` wants to tear down and rebuild production subnets.
 
-When using modules from a registry (public or private), you can specify a `version` argument to control which version of the module is used.
+Always pin module versions!
 
-```hcl
-module "vpc" {
-  source  = "terraform-aws-modules/vpc/aws"
-  version = "5.0.0"   # exact version
-}
-```
+### 5d.1: Pinning Registry Modules vs Git Modules
 
-You can use all the same version constraint operators as for providers: `>=`, `<=`, `~>`, `=`, etc.
+- **Registry modules (public or private):** Use the `version` argument with standard version constraint operators (`=`, `!=`, `>=`, `<=`, `~>`):
+  ```hcl
+  module "vpc" {
+    source  = "terraform-aws-modules/vpc/aws"
+    version = "~> 5.0" # Allows 5.x updates, blocks breaking 6.0.0
+  }
+  ```
+  If you omit `version`, Terraform downloads the **latest** available version when the module is first installed.
+- **Git modules:** The `version` argument is **NOT allowed** on Git sources. Instead, append the `?ref=` query parameter to pin a Git tag (recommended), commit SHA, or branch:
+  ```hcl
+  module "internal_vpc" {
+    source = "git::https://github.com/my-org/terraform-vpc.git?ref=v1.4.2"
+  }
+  ```
+  Avoid pointing production code to a moving branch like `?ref=main`; pin an immutable tag or commit SHA.
+- **Upgrading remote modules:** Editing `version` (or `?ref=`) alone does not update the cached files in `.terraform/modules/`. Run `terraform init -upgrade` (or `terraform get -update`) so Terraform fetches the newly matched release, then review `terraform plan` carefully in staging before applying to production.
 
-```hcl
-version = "~> 5.0"   # any 5.x, not 6.0
-version = ">= 4.0, < 5.0"
-```
+### 5d.2: Provider Versioning vs Module Versioning
 
-**Important Note:** If you omit `version`, Terraform will use the **latest** version available when the module is first downloaded. This can lead to unexpected changes when a new major version is released. 
-> **Always pin module versions for stability.**
+This comparison table is one of the sharpest exam differentiators in Objective 5. Pay special attention to the `.terraform.lock.hcl` row!
 
----
+| Dimension | Provider Versioning | Module Versioning |
+|---|---|---|
+| **Where constraints are declared** | `terraform { required_providers { ... } }` | `module "<name>" { version = "..." }` (Registry) or `?ref=` (Git) |
+| **Recorded in `.terraform.lock.hcl`?** | **YES** (exact version + cryptographic hashes) | **NO!** `.terraform.lock.hcl` tracks providers ONLY, never modules |
+| **How team consistency is enforced** | Commit `.terraform.lock.hcl` to Git | Pin tight `version` constraints (or exact version / Git tag or SHA) in `.tf` code |
+| **Where cached locally** | `.terraform/providers/` | `.terraform/modules/` (remote modules only; local modules read from disk) |
+| **How to upgrade** | `terraform init -upgrade` | `terraform init -upgrade` (or `terraform get -update`) |
+| **Supports `version` argument on all sources?** | Yes (Registry providers) | **No:** Registry modules ONLY (local paths have no version; Git uses `?ref=`) |
 
-### 5d.2: Updating Modules
+### 5d.3: Mini-Quiz: Managing Module Versions
 
-Modules are downloaded during `terraform init`. To update a module to a newer version:
+#### Question O5-MQ10 (`5d` | `true-false`)
+True or False: Terraform automatically records resolved module versions inside `.terraform.lock.hcl` to guarantee identical module versions across team members.
 
-1. Change the version constraint in the module block.
+#### Question O5-MQ11 (`5d` | `single`)
+You want to upgrade a Terraform Registry module from `~> 1.0` to `~> 2.0`. What is the correct workflow?
+- A. Update the `version` argument and run `terraform apply` immediately.
+- B. Update the `version` argument and run `terraform init -upgrade` before planning and applying.
+- C. Edit `.terraform.lock.hcl` manually to bump the module version.
+- D. Run `terraform validate -upgrade`.
 
-2. Run `terraform init -upgrade`.
-
-The `-upgrade` flag tells Terraform to check the registry for newer versions and update `.terraform/modules/` accordingly.
-
-Alternatively, `terraform get -update` also updates modules.
-
-### 5d.3: Module Versioning and Git
-
-For Git-sourced modules, versioning is handled by referring to a specific `ref` (branch, tag, or commit SHA).
-
-```hcl
-module "my_module" {
-  source = "git::https://github.com/org/repo.git?ref=v1.2.0"
-}
-```
-
-Here, `ref=v1.2.0` points to a Git tag. Tags are the recommended way to version Git-sourced modules.
-
-No automatic update for Git sources. Terraform caches the clone. To update, you must change the `ref` and run `terraform init -upgrade` or `terraform get -update`.
-
-### 5d.4: Module vs. Provider Versioning
-
-There's an important difference:
-
-- Provider versions are recorded in the dependency lock file (`.terraform.lock.hcl`) to ensure consistent versions across a team.
-
-- Module versions are not recorded in the lock file. Consistency relies on the `version` argument in the `module` block itself. If you omit `version`, different team members could get different module versions.
-
-**Best practice:** Always set exact or tightly-constrained versions for all registry modules in your configuration.
-
-#### Module versioning and upgrade strategy (best practices):
-
-- Use Semantic Versioning (SemVer) for published modules. Consumers should rely on `~>` constraints to allow non-breaking patch/minor updates (for example, `~> 1.2`), and pin major versions for breaking changes.
-- Test module upgrades in an isolated environment (CI or a staging workspace) before applying to production. The recommended flow is: update the `version` (or `ref`) in a branch, run `terraform init -upgrade` in CI, run `terraform plan`, and review resource changes carefully.
-- For Git-sourced modules, prefer tagging releases and referencing tags via `?ref=v1.2.3`. Avoid pointing to moving targets like `main` in production.
-- Record the resolved module versions in your team's documentation or CI artifact. Unlike providers, module versions are not captured in `.terraform.lock.hcl`, so your team must enforce version discipline either through code review or CI checks.
-- Consider using a module registry (private or public) that offers review, permissions, and release workflows for organizational modules.
-
-#### Module testing and CI recommendations
-
-Build a simple CI pipeline for module changes that runs these checks automatically:
-
-- `terraform fmt` — ensures consistent formatting.
-- `terraform validate` — catches syntax and basic semantic errors.
-- `tflint` and `checkov` (optional) — catch policy/security and style issues.
-- `terraform init` and `terraform plan` in the example directories — ensures the examples remain functional when provider versions change.
-- Integration tests (optional): Use Terratest (Go) or kitchen-terraform to create/destroy real resources against a sandbox account; run these on merge to protected branches only.
-
-Keep CI failures as blockers for merges that change module interfaces or provider requirements. Tag and release passing builds so consumers can pin to a known good version.
-
-## Objective 5 Comprehensive Gauntlet (20 Questions)
-
-### 5d.5: Hands-On Lab — Versioning with a Registry Module
-
-Goal: Use the public `hashicorp/random` module (a fictional registry module for demonstration; we'll actually simulate by using a local module with version-like constraints to illustrate the concept).
-
-Since we can't access a real registry without internet-calling a module, we'll modify the previous lab to demonstrate updating a module version. We'll use a local module but change the "version" by altering the source directory to simulate a new version.
-
-
-**Demonstration steps (conceptual):**
-
-1. In `main.tf`, set `version = "~> 1.0"` for a registry module.
-
-2. Run `terraform init`. Terraform downloads the latest compatible 1.x release.
-
-3. Later, change the constraint to `version = "~> 2.0"` and run `terraform init -upgrade`. Terraform refreshes the module to the newest compatible 2.x release.
-
-This reinforces the exam rule: changing the version constraint alone is not enough for Terraform to fetch a newer registry module; you must run `terraform init -upgrade`.
-
----
-
-### 5d.6: Mini-Quiz for 5d
-
-1. True/False: Module versions are automatically recorded in `.terraform.lock.hcl` to ensure team consistency.
-
-2. Multiple Choice: To upgrade a registry module to a new version, you should:
-
-```
-A. Modify the version constraint and run terraform apply.
-B. Modify the version constraint and run terraform init -upgrade.
-C. Delete the .terraform directory and run terraform apply.
-D. Run terraform get -update only (no constraint change needed).
-```
-
-3. Multiple Answer: Which sources support a version argument? (Select TWO)
-```
-A. Local path ("./modules/network")
-B. Terraform Registry ("hashicorp/consul/aws")
-C. Git without ref ("git::https://example.com/repo.git")
-D. Private Terraform Registry ("mycompany/module/provider")
-```
+#### Question O5-MQ12 (`5d` | `multi(2)`)
+Which TWO module `source` formats support the `version` argument inside a `module` block? (Select TWO)
+- A. Local path (`"./modules/network"`)
+- B. Public Terraform Registry (`"hashicorp/consul/aws"`)
+- C. Generic Git URL (`"git::https://example.com/repo.git"`)
+- D. Private Terraform Registry (`"app.terraform.io/my-org/vpc/aws"`)
 
 <details>
+<summary>Show Answers (5d Mini-Quiz)</summary>
 
-<summary>Show answers</summary>
+- **O5-MQ10: False**
+  - **Explanation:** `.terraform.lock.hcl` ONLY locks **providers**, never modules! That is why pinning module versions explicitly in your `module` block (`version = "5.1.0"` or `?ref=v1.2.0`) is critical for team reproducibility.
+  - **Source:** [Dependency Lock File (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/files/dependency-lock)
 
-**Answers & brief explanations**
+- **O5-MQ11: B (Update `version` and run `terraform init -upgrade`)**
+  - **Explanation:** Remote modules are cached in `.terraform/modules/`. Changing the `version` constraint in `.tf` code requires running `terraform init -upgrade` so Terraform downloads the new release before `plan`/`apply`. `apply` alone (**A**) will fail or use stale cached files, `.terraform.lock.hcl` (**C**) does not track modules, and `validate -upgrade` (**D**) does not exist.
+  - **Source:** [Command: init (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/init#upgrade)
 
-1. **False.** Module versions are not recorded in the lock file. Consistency relies on the `version` argument in the module block.
-
-2. **B.** To upgrade a registry module, you must modify the version constraint and run `terraform init -upgrade` to fetch the new version.
-
-3. **B, D.** The `version` argument is supported for modules sourced from the Terraform Registry, both public and private. Local paths and Git sources do not use `version`; Git sources are pinned with `ref` instead.
+- **O5-MQ12: B, D**
+  - **Explanation:** Only Registry modules support the `version` argument: both the public Terraform Registry (**B**, 3 segments) and private Terraform Registries (**D**, 4 segments starting with the registry hostname like `app.terraform.io/`). Local paths (**A**) are read directly from disk, and Git sources (**C**) use `?ref=` in the URL instead of `version`.
+  - **Source:** [Module Block `version` Argument (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax#version)
 
 </details>
 
+---
 
-## Objective 5 Comprehensive Gauntlet (20 Questions)
+## How HashiCorp Can Test This
 
-Note down your answers, and check them against the provided answers at the end.
+Watch for these seven recurring exam angles on Objective 5:
 
-**Question 1 (True/False):**
+1. **Modules are NOT in `.terraform.lock.hcl`:** If a question claims `.terraform.lock.hcl` pins module versions, it is **False**. Only providers live in the lock file.
+2. **Public vs Private Registry source formats:** Public = `NAMESPACE/NAME/PROVIDER` (optional `registry.terraform.io/` prefix). Private = `HOSTNAME/NAMESPACE/NAME/PROVIDER` (hostname **required**). Local = MUST start with `./` or `../`.
+3. **`version` vs `?ref=`:** `version` ONLY works for Registry modules. Git sources use `?ref=<tag|branch|sha>`.
+4. **Child outputs are silent unless re-exported:** After `terraform apply`, only **root module** outputs print in the terminal.
+5. **Strict encapsulation:** Siblings cannot talk directly, roots cannot grab `module.x.aws_vpc.main.id` (must use `output`), and children cannot read root outputs.
+6. **`providers` (plural) vs `provider` (singular) and no `lifecycle`:** On a `module` block, you use `providers = { aws = aws.west }`, `count`, `for_each`, and `depends_on`. `lifecycle` and singular `provider` are resource meta-arguments, not module meta-arguments.
+7. **Double-slash (`//`) submodule syntax:** `source = "hashicorp/consul/aws//modules/consul-cluster"` points to a subdirectory inside the module package.
 
-A module's `output` block can directly reference a variable from a sibling module.
+---
 
-**Question 2 (Multiple Choice):**
+## Objective 5 Quiz: Terraform Modules
 
-Which `source` value correctly points to a local module in the directory `./modules/network`?
-```
-⬜ "./network"
-⬜ "./modules/network"
-⬜ "local/network"
-⬜ "file://./modules/network"
-```
+*These are original certification-style practice questions aligned to Terraform 1.12. Record your answers for all 25 questions (`O5-Q01` to `O5-Q25`) before opening the answer key.*
 
-**Question 3 (Multiple Answer):**
+#### Question O5-Q01 (`5b` | `true-false`)
+True or False: A child module's `output` block can directly reference an input variable defined inside a sibling module.
 
-When sourcing a module from a Git repository, which of the following can be used to specify a particular version? (Select TWO)
-```
-⬜ version = "1.0.0" argument
-⬜ ref=v1.0.0 query parameter in the source URL
-⬜ branch=main query parameter
-⬜ commit=abc123 query parameter
-```
+#### Question O5-Q02 (`5a` | `single`)
+Which `source` value correctly references a local child module located in the `./modules/network` directory relative to the root module?
+- A. `"./network"`
+- B. `"./modules/network"`
+- C. `"modules/network"`
+- D. `"local/network"`
 
-**Question 4 (True/False):**
+#### Question O5-Q03 (`5d` | `multi(2)`)
+Which TWO module `source` strings use valid Terraform syntax to pin a specific Git revision? (Select TWO)
+- A. `"git::https://example.com/vpc.git?ref=v1.2.0"`
+- B. `"github.com/org/vpc?ref=51d46297"`
+- C. `"github.com/org/vpc?branch=main"`
+- D. `"git::https://example.com/vpc.git?version=1.2.0"`
 
-The `providers` argument in a `module` block allows a child module to define its own provider configurations that the parent cannot override.
+#### Question O5-Q04 (`5b` | `true-false`)
+True or False: The `providers` argument in a `module` block lets a child module hide its own hardcoded provider credentials so the parent module cannot override them.
 
-**Question 5 (Multiple Choice):**
+#### Question O5-Q05 (`5b` | `single`)
+How does a root module reference an output named `vpc_id` exposed by a child module named `network`?
+- A. `data.module.network.vpc_id`
+- B. `module.network.output.vpc_id`
+- C. `module.network.vpc_id`
+- D. `network.vpc_id`
 
-How do you reference an output named `vpc_id` from a child module named `network`?
-```
-⬜ data.module.network.vpc_id
-⬜ module.network.output.vpc_id
-⬜ module.network.vpc_id
-⬜ network.vpc_id
-```
+#### Question O5-Q06 (`5b` | `single`)
+What is the default behaviour for provider configurations in a child module when the parent does not pass a `providers` map?
+- A. Child modules must always declare their own configured `provider` blocks.
+- B. Child modules inherit only aliased providers from the parent.
+- C. Child modules inherit the default (non-aliased) provider configurations from the parent.
+- D. Child modules cannot provision resources until `providers` is explicitly set.
 
-**Question 6 (Multiple Choice):**
+#### Question O5-Q07 (`5a` | `true-false`)
+True or False: After editing a resource inside an already-initialized local child module (`source = "./modules/app"`), you must run `terraform init -upgrade` before `terraform plan` will detect your changes.
 
-What is the default behavior for provider configurations in child modules?
-```
-⬜ Child modules must always define their own provider blocks.
-⬜ Child modules inherit only aliased providers from the parent.
-⬜ Child modules inherit the default (non-aliased) provider configurations from the parent.
-⬜ Child modules cannot use providers.
-```
+#### Question O5-Q08 (`5c` | `multi(3)`)
+Which THREE of the following are valid arguments inside a `module` block? (Select THREE)
+- A. `source`
+- B. `version`
+- C. `backend`
+- D. `depends_on`
+- E. `lifecycle`
 
-**Question 7 (True/False):**
+#### Question O5-Q09 (`5b` | `true-false`)
+True or False: A child module can directly read the root module's `output` values using `root.OUTPUT_NAME`.
 
-A local module sourced via a relative path will be updated automatically when you run `terraform init -upgrade` if changes are made to the module directory.
+#### Question O5-Q10 (`5c` | `single`)
+You have a reusable VPC module and want to deploy three separate VPCs keyed by environment name (`"dev"`, `"staging"`, `"prod"`). Which approach is recommended?
+- A. Hardcode `count = 3` inside the child module's `aws_vpc` resource.
+- B. Use `for_each` on the `module` block with the set or map of environment names.
+- C. Put all three environments inside one `locals` block without using `module`.
+- D. Create a separate provider alias for every environment even when they share one region and account.
 
-**Question 8 (Multiple Answer):**
+#### Question O5-Q11 (`5d` | `single`)
+What happens if you omit the `version` argument on a `module` block that sources a module from the public Terraform Registry?
+- A. Terraform raises a validation error because `version` is mandatory.
+- B. Terraform downloads the latest version available when the module is first installed.
+- C. Terraform reads the module version from `.terraform.lock.hcl`.
+- D. Terraform prompts interactively for a version number.
 
-Which of the following are valid arguments in a `module` block? (Select THREE)
-```
-⬜ source
-⬜ version
-⬜ backend
-⬜ depends_on
-⬜ lifecycle
-```
+#### Question O5-Q12 (`5a` | `true-false`)
+True or False: A child module must contain a `README.md` file in order for Terraform to initialize and execute it.
 
-**Question 9 (True/False):**
+#### Question O5-Q13 (`5b` | `multi(2)`)
+Which TWO statements accurately describe variable and output scope in Terraform modules? (Select TWO)
+- A. Input variables declared inside a child module can be read directly by the root module using `module.NAME.var.X`.
+- B. A child module's outputs can be read by its parent using `module.NAME.OUTPUT_NAME`.
+- C. Sibling modules can reference each other's locals without routing through the parent.
+- D. A parent module supplies values to a child module's input variables through arguments in the `module` block.
 
-A child module can directly read the root module's output values.
+#### Question O5-Q14 (`5c` | `true-false`)
+True or False: When `for_each` is used on a `module` block, Terraform creates all resources inside every module instance in parallel, ignoring internal dependencies between resources inside the module.
 
-**Question 10 (Multiple Choice):**
+#### Question O5-Q15 (`5a` | `single`)
+In HashiCorp's standard module structure, which file conventionally declares the module's input variables?
+- A. `main.tf`
+- B. `outputs.tf`
+- C. `variables.tf`
+- D. `README.md`
 
-You have a module that creates an AWS VPC. You need to create three identical VPCs for three different environments. Which approach should you use?
-```
-⬜ Use count = 3 inside the module's aws_vpc resource.
-⬜ Use for_each on the module block with environment names.
-⬜ Define three separate module blocks.
-⬜ Use a provider alias for each environment.
-```
+#### Question O5-Q16 (`5d` | `multi(2)`)
+Which TWO actions are typically required to upgrade a pinned Terraform Registry module from version `1.x` to `2.x`? (Select TWO)
+- A. Run `terraform apply -upgrade`
+- B. Update the `version` constraint inside the `module` block
+- C. Run `terraform init -upgrade`
+- D. Delete the child module's `outputs.tf` file
 
-**Question 11 (Multiple Choice):**
+#### Question O5-Q17 (`5b` | `true-false`)
+True or False: A child module can include a `terraform { required_providers { ... } }` block to declare the providers and minimum versions it requires.
 
-What happens if you omit the `version` argument in a module block that references a module from the public Terraform Registry?
-```
-⬜ Terraform will error, as version is required.
-⬜ Terraform will use the latest version when the module is first downloaded.
-⬜ Terraform will use the version pinned in .terraform.lock.hcl.
-⬜ Terraform will prompt you to choose a version.
-```
+#### Question O5-Q18 (`5a` | `single`)
+What does the double slash (`//`) signify in `source = "hashicorp/consul/aws//modules/consul-cluster"`?
+- A. It starts an inline HCL comment.
+- B. It separates the Registry module package address from a subdirectory path inside the repository.
+- C. It indicates that the module requires two provider configurations.
+- D. It specifies a version constraint range.
 
-**Question 12 (True/False):**
-A module's `README.md` is required for the module to be usable by Terraform.
+#### Question O5-Q19 (`5c` | `true-false`)
+True or False: The `depends_on` meta-argument on a `module` block in the root module can reference an individual resource address inside another child module directly (for example, `depends_on = [module.db.aws_db_instance.primary]`).
 
-**Question 13 (Multiple Answer):**
-Which of the following statements about variable scope in modules are true? (Select TWO)
-```
-⬜ Variables defined in a child module can be directly accessed by the root module.
-⬜ A child module's outputs can be accessed by the root module using `module.NAME.OUTPUT_NAME`.
-⬜ Two sibling modules can communicate directly without routing through the root module.
-⬜ A root module passes values to a child module via the module block's arguments.
-```
+#### Question O5-Q20 (`5b` | `single`)
+Module A exports an output named `subnet_ids`, and sibling Module B needs those subnet IDs to launch compute instances. How should you pass the value?
+- A. Reference `module.A.subnet_ids` directly inside Module B's `main.tf`.
+- B. Pass `subnet_ids = module.A.subnet_ids` as an argument in Module B's `module` block inside the root module.
+- C. Use a `terraform_remote_state` data source inside Module B pointing to Module A.
+- D. Declare a `global` variable shared by both child modules.
 
-**Question 14 (True/False):**
+#### Question O5-Q21 (`5d` | `compare`)
+Why can two engineers running `terraform init` on the same Git commit receive different versions of an unpinned Terraform Registry module even though `.terraform.lock.hcl` is committed to version control?
+- A. `.terraform.lock.hcl` only works with HCP Terraform, not local CLI runs.
+- B. `.terraform.lock.hcl` records provider versions and checksums only; it does not lock module versions.
+- C. `.terraform.lock.hcl` ignores modules sourced from `registry.terraform.io` unless `-lockfile=readonly` is passed.
+- D. Terraform always ignores `.terraform.lock.hcl` when `module` blocks are present.
 
-When using `for_each` on a module block, the module's resources are all created in parallel, ignoring any intra-module dependencies.
+#### Question O5-Q22 (`5a` | `code`)
+Which `source` address format is valid for a module hosted in a **private** Terraform Registry on HCP Terraform?
+- A. `"my-org/vpc/aws"`
+- B. `"app.terraform.io/my-org/vpc/aws"`
+- C. `"private::my-org/vpc/aws"`
+- D. `"./app.terraform.io/my-org/vpc/aws"`
 
-**Question 15 (Multiple Choice):**
+#### Question O5-Q23 (`5b` | `scenario`)
+You add `output "bucket_name" { value = aws_s3_bucket.this.id }` inside a child module `modules/storage` and run `terraform apply` from the root module, but `bucket_name` does not appear in the CLI `Outputs:` summary. Why?
+- A. Child module outputs are only printed when `sensitive = false` is explicitly set.
+- B. Terraform only displays outputs declared in the root module; the root module must declare its own `output` block referencing `module.storage.bucket_name`.
+- C. You must run `terraform output -recursive` to view child module outputs.
+- D. `aws_s3_bucket.this.id` is not exported until the second `terraform apply`.
 
-Which file in the standard module structure contains the declarations for the module's input variables?
-```
-⬜ main.tf
-⬜ outputs.tf
-⬜ variables.tf
-⬜ README.md
-```
+#### Question O5-Q24 (`5c` | `troubleshoot`)
+A root module calls `module "documents" { source = "./modules/named_file"; for_each = toset(["alpha", "beta"]) }`. The root module tries to read `module.documents["alpha"].this.filename` where `local_file.this` is a resource inside the child module, and `terraform validate` fails. How do you fix this?
+- A. Change the expression to `module.documents["alpha"].local_file.this.filename`.
+- B. Declare an `output "file_path"` inside the child module exporting `local_file.this.filename`, then reference `module.documents["alpha"].file_path` in the root module.
+- C. Add `export = true` to `resource "local_file" "this"` inside the child module.
+- D. Move the `for_each` block inside the child module.
 
-**Question 16 (Multiple Answer):**
-
-Which of the following can be used to update a module that is sourced from the Terraform Registry? (Select TWO)
-```
-⬜ Run terraform apply -upgrade
-⬜ Run terraform init -upgrade
-⬜ Change the version constraint in the module block
-⬜ Delete the module's outputs.tf file
-```
-
-**Question 17 (True/False):**
-A child module can contain its own `terraform` block with `required_providers` to specify which providers and versions it needs.
-
-
-**Question 18 (Multiple Choice):**
-
-What is the purpose of the `//` in a module source like `"hashicorp/consul/aws//modules/consul-cluster"`?
-
-```
-⬜ It is a comment delimiter.
-⬜ It separates the registry address from a subdirectory path within the module repository.
-⬜ It indicates that the module uses multiple providers.
-⬜ It is part of the version constraint syntax.
-```
-
-**Question 19 (True/False):**
-
-The `depends_on` argument in a `module` block can reference individual resources inside that module.
-
-**Question 20 (Multiple Choice):**
-
-You want to share data from Module A to Module B. Module A outputs a value `subnet_ids`. How do you pass this to Module B?
-
-```
-⬜ In Module B's main.tf, reference module.A.subnet_ids directly.
-⬜ In the root module, set an argument in Module B like subnet_ids = module.A.subnet_ids.
-⬜ Use the terraform_remote_state data source in Module B pointing to Module A.
-⬜ Define a global variable accessible by both modules.
-```
+#### Question O5-Q25 (`5c` | `scenario`)
+Your root module defines a default `provider "aws"` for `us-east-1` and an aliased `provider "aws"` (`alias = "west"`) for `us-west-2`. You want a child module `module "dr_stack"` to create its resources in `us-west-2` while keeping the child module reusable. What should you do?
+- A. Add `provider "aws" { region = "us-west-2" }` inside the child module's `main.tf`.
+- B. Pass `providers = { aws = aws.west }` inside the `module "dr_stack"` block in the root module.
+- C. Pass `provider = aws.west` inside the `module "dr_stack"` block in the root module.
+- D. Set `region = "us-west-2"` in `terraform.tfvars` and Terraform will automatically pick `aws.west`.
 
 <details>
+<summary>Show Answers and Explanations (Objective 5 Quiz)</summary>
 
-<summary>Answer</summary>
+- **O5-Q01: False**
+  - **Explanation:** Modules are isolated namespaces. A child module cannot reach into a sibling module's variables or outputs directly; data always flows out to the parent via `output` and back into the sibling via input arguments.
+  - **Source:** [Module Composition (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/composition)
 
-**Answers & expanded explanations**
+- **O5-Q02: B (`"./modules/network"`)**
+  - **Explanation:** Local module paths MUST begin with `./` or `../`. Without `./`, `"modules/network"` (**C**) is parsed as a Registry address (and fails). `"./network"` (**A**) points to the wrong folder, and `"local/network"` (**D**) is not a valid local path format.
+  - **Source:** [Module Sources: Local Paths (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources#local-paths)
 
-1. False — Module outputs cannot directly reach into a sibling module. Modules are isolated: to share data between siblings you must export an output from the producing module to the parent and then pass that value into the consuming module via a module argument.
+- **O5-Q03: A, B**
+  - **Explanation:** Git module sources pin revisions exclusively through the `?ref=` query parameter, which accepts a Git tag (**A**, `v1.2.0`), commit SHA (**B**, `51d46297`), or branch name. Terraform does NOT support `?branch=` (**C**) or `?version=` (**D**) query parameters on Git URLs.
+  - **Source:** [Module Sources: Generic Git Repository (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources#generic-git-repository)
 
-2. B — `"./modules/network"` is the correct relative path form. While `file://` URLs can also point to local files, the conventional and portable way in Terraform code is the relative path.
+- **O5-Q04: False**
+  - **Explanation:** It is the exact opposite: the parent uses `providers` to hand specific provider configurations down to the child module. Child modules should not hardcode credentials or configured `provider` blocks.
+  - **Source:** [Providers Within Modules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)
 
-3. B — For Git-sourced modules you pin using the `ref` query parameter in the source URL (`?ref=v1.0.0`), which can be a tag, branch name, or commit SHA. The `version` argument is only for registry-hosted modules.
+- **O5-Q05: C (`module.network.vpc_id`)**
+  - **Explanation:** Parent modules always read child outputs with `module.<MODULE_NAME>.<OUTPUT_NAME>`. There is no `data.module.` prefix (**A**), no `.output.` keyword (**B**), and you cannot omit `module.` (**D**).
+  - **Source:** [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs)
 
-4. False — The `providers` argument in a `module` block maps which parent provider configuration the child should use; it does not let the child hide or lock out the parent's ability to provide provider configs. In practice, provider configuration (credentials/region) should be supplied by the parent.
+- **O5-Q06: C (Inherit default non-aliased provider configurations from parent)**
+  - **Explanation:** Every child module automatically inherits the parent's default (non-aliased) providers. Aliased providers are never inherited automatically (**B**); they must be mapped via `providers = { ... }`.
+  - **Source:** [Providers Within Modules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)
 
-5. C — Use `module.network.vpc_id` to read the `vpc_id` output from the child module named `network`.
+- **O5-Q07: False**
+  - **Explanation:** Local modules are read directly from your filesystem on every run, not copied from a remote registry. Once initialized, edits inside `./modules/app` show up immediately on the next `terraform plan` without needing `init -upgrade`.
+  - **Source:** [Module Sources: Local Paths (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources#local-paths)
 
-6. C — By default a child module inherits the root module's default (non-aliased) provider configuration. To use a different configuration (different region/account), the parent creates an aliased provider and maps it via the `providers` argument.
+- **O5-Q08: A, B, D (`source`, `version`, `depends_on`)**
+  - **Explanation:** `source` (required), `version` (registry modules only), and `depends_on` are all valid inside a `module` block. `backend` (**C**) lives inside `terraform {}`, and `lifecycle` (**E**) belongs inside `resource`/`data` blocks.
+  - **Source:** [Module Block Syntax (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax)
 
-7. False — Local modules are read directly from disk each time Terraform runs; you do not need `terraform init -upgrade` to pick up edits to local source files. (Remote modules are cached in `.terraform/modules` and require an update action.)
+- **O5-Q09: False**
+  - **Explanation:** Data flows down into child modules through input variables, never by reaching up into root outputs (there is no `root.` reference syntax).
+  - **Source:** [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs)
 
-8. A, B, D — `source`, `version` (registry only), and `depends_on` are valid on a `module` block. `backend` and `lifecycle` are not valid module-level arguments.
+- **O5-Q10: B (Use `for_each` on the `module` block)**
+  - **Explanation:** Putting `for_each` on the `module` block gives you three cleanly isolated module instances keyed by environment name (`module.vpc["dev"]`, `module.vpc["prod"]`). Hardcoding `count = 3` inside the module (**A**) destroys reusability, `locals` (**C**) cannot create resources, and unnecessary aliases (**D**) solve the wrong problem.
+  - **Source:** [Module Meta-Arguments (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax#meta-arguments)
 
-9. False — A child module cannot read root outputs directly; the root can read the child's outputs and re-export them if desired, or route values from one child into another.
+- **O5-Q11: B (Downloads the latest available version when first installed)**
+  - **Explanation:** `version` is technically optional, so omitting it tells Terraform to grab whatever the newest published version happens to be during `init`. Always pin `version` so teammates do not silently pull a breaking major update later.
+  - **Source:** [Module Block `version` Argument (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax#version)
 
-10. B — Use `for_each` on the module block with a set/map of environment identifiers to create distinct module instances with stable instance keys. This is clearer and less error-prone than trying to mutate a single module with internal `count`.
+- **O5-Q12: False**
+  - **Explanation:** `README.md` is a strong best practice for human teammates and the Terraform Registry, but Terraform CLI does not require it to initialize or apply a module.
+  - **Source:** [Standard Module Structure (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/structure)
 
-11. B — Omitting `version` for a registry module causes Terraform to select the latest available at initial download — which can introduce drift for different users. Always pin versions for reproducibility.
+- **O5-Q13: B, D**
+  - **Explanation:** Parents read child outputs via `module.NAME.OUTPUT_NAME` (**B**) and send inputs into children via arguments in the `module` block (**D**). Child variables are private (**A**) and sibling modules cannot read each other's locals (**C**).
+  - **Source:** [Modules Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules)
 
-12. False — `README.md` is not required by Terraform to execute a module, but it is essential for humans: document inputs, outputs, examples, and any IAM or permission needs.
+- **O5-Q14: False**
+  - **Explanation:** Terraform builds one unified dependency graph across every module instance. Even though multiple module instances can run in parallel, every implicit and explicit dependency inside each module instance is still strictly respected.
+  - **Source:** [Resource Graph (v1.12.x)](https://developer.hashicorp.com/terraform/internals/v1.12.x/graph)
 
-13. B, D — True: a child's outputs are accessible via `module.NAME.OUTPUT_NAME`, and the parent passes values into a child via the module block's argument names. Variables inside a child are not directly visible to the parent.
+- **O5-Q15: C (`variables.tf`)**
+  - **Explanation:** By convention, input variables live in `variables.tf`, outputs live in `outputs.tf` (**B**), main resources live in `main.tf` (**A**), and documentation lives in `README.md` (**D**).
+  - **Source:** [Standard Module Structure (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/structure)
 
-14. False — `for_each` creates multiple module instances, but Terraform still respects the dependency graph, including references inside each module instance; intra-module dependencies are honored.
+- **O5-Q16: B, C**
+  - **Explanation:** First widen/update the `version` constraint in the `module` block (**B**), then run `terraform init -upgrade` (**C**) so Terraform downloads the newer release into `.terraform/modules/`. `terraform apply -upgrade` (**A**) does not exist, and deleting `outputs.tf` (**D**) breaks the module.
+  - **Source:** [Command: init (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/init#upgrade)
 
-15. C — `variables.tf` is the conventional place to declare input variables for a module.
+- **O5-Q17: True**
+  - **Explanation:** Declaring `required_providers` inside a child module is recommended best practice so Terraform knows which provider plugins and minimum versions the module needs, while leaving the actual `provider` configuration block to the root module.
+  - **Source:** [Providers Within Modules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)
 
-16. B, C — To upgrade a registry module you typically change the `version` constraint and run `terraform init -upgrade`. Changing the constraint without reinitializing won't fetch the new code until you run the upgrade/init step.
+- **O5-Q18: B (Separates the package address from a subdirectory path)**
+  - **Explanation:** The `//` delimiter tells Terraform to download the `hashicorp/consul/aws` module repository and then load the submodule located inside `modules/consul-cluster`.
+  - **Source:** [Modules in Package Sub-directories (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources#modules-in-package-sub-directories)
 
-17. True — A child module may include a `terraform { required_providers { ... } }` block to declare which providers and versions it expects; however, actual provider configuration (credentials, region, aliases) should be supplied by the parent to avoid conflicts and support multi-instance usage.
+- **O5-Q19: False**
+  - **Explanation:** A parent module's `depends_on` can only reference objects in its own scope (such as `module.db` as a whole or a root-level resource), never internal resources encapsulated inside a child module.
+  - **Source:** [The `depends_on` Meta-Argument (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/meta-arguments/depends_on)
 
-18. B — The `//` in a module source separates the module registry path from a subdirectory path inside the repository (useful for monorepos or modules with nested submodules).
+- **O5-Q20: B (Pass `subnet_ids = module.A.subnet_ids` in the root module)**
+  - **Explanation:** Because siblings are isolated, the root module acts as the router: it reads `module.A.subnet_ids` and hands it to Module B as an input argument. Direct sibling access (**A**) fails, `terraform_remote_state` (**C**) is for separate state files/workspaces, and Terraform has no `global` variable keyword (**D**).
+  - **Source:** [Module Composition (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/composition)
 
-19. False — `depends_on` on a module block may reference resources or modules in the parent module only. You cannot use a parent-level `depends_on` to reference internal resources inside the child module.
+- **O5-Q21: B (`.terraform.lock.hcl` tracks providers only, never modules)**
+  - **Explanation:** This is one of the most tested differences between providers and modules. The dependency lock file only locks provider plugins; module consistency depends entirely on pinning `version` (or `?ref=`) directly in your `.tf` files.
+  - **Source:** [Dependency Lock File (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/files/dependency-lock)
 
-20. B — The normal pattern is: Module A exports `subnet_ids` via an output; in the root module you pass `subnet_ids = module.A.subnet_ids` into Module B's input variable when calling Module B.
+- **O5-Q22: B (`"app.terraform.io/my-org/vpc/aws"`)**
+  - **Explanation:** Private Registry module sources MUST include the registry hostname (`<HOSTNAME>/<NAMESPACE>/<NAME>/<PROVIDER>`). Without a hostname (**A**), Terraform looks in the public Registry; `private::` (**C**) is invalid syntax, and `./` (**D**) tells Terraform to look on your local disk.
+  - **Source:** [Module Sources: Terraform Registry (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources#terraform-registry)
+
+- **O5-Q23: B (Terraform only displays root module outputs in the CLI)**
+  - **Explanation:** Child module outputs exist to return data to the parent module. To display a value in the CLI after `apply`, declare a matching `output` block in the root module referencing `module.storage.bucket_name`.
+  - **Source:** [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs)
+
+- **O5-Q24: B (Declare `output "file_path"` in the child and reference `module.documents["alpha"].file_path`)**
+  - **Explanation:** Root modules cannot reach inside a child module's private resources (`local_file.this`). Adding an `output` block in the child module exposes the attribute cleanly through the module interface. **A** still tries to access an internal resource, `export = true` (**C**) does not exist, and moving `for_each` (**D**) does not expose internal resources.
+  - **Source:** [Output Values (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/values/outputs)
+
+- **O5-Q25: B (Pass `providers = { aws = aws.west }` inside `module "dr_stack"`)**
+  - **Explanation:** The plural `providers` map connects the child module's `aws` provider name to the parent's `aws.west` alias without breaking module reusability. Hardcoding `provider "aws"` inside the child (**A**) ruins reusability and breaks `count`/`for_each`, singular `provider` (**C**) is invalid on `module` blocks, and `terraform.tfvars` (**D**) does not auto-select aliases.
+  - **Source:** [Providers Within Modules (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)
 
 </details>
 
-## Ready for Objective 6
+---
 
-You’ve got the module model now: source it, scope it, compose it, and version it with intent. Next up is Objective 6, where state management turns Terraform from "nice config files" into a reliable system.
+## Quick Revision Summary
 
-> Why did the Terraform module go to therapy? It had too many unresolved dependencies.
+- **Sources (`5a`):** Local paths need `./` or `../` (read directly from disk). Public Registry uses `NAMESPACE/NAME/PROVIDER`; Private Registry requires `HOSTNAME/NAMESPACE/NAME/PROVIDER`. Use `//` for package subdirectories.
+- **Scope (`5b`):** Every module is an isolated namespace. Data flows Parent -> Child via `variable`, and Child -> Parent via `output` (`module.NAME.OUTPUT`). Siblings communicate through the parent. Only root module outputs print in CLI after `apply`.
+- **Usage (`5c`):** `module` blocks support `source`, `version` (registry only), `count`, `for_each`, `depends_on`, and `providers` (plural). Never put configured `provider` blocks inside reusable child modules; declare `required_providers` in the child and pass aliases from the root via `providers = { ... }`.
+- **Versions (`5d`):** Pin Registry modules with `version = "~> X.Y"` and Git modules with `?ref=vX.Y.Z`. Upgrade with `terraform init -upgrade`. **Module versions are NOT recorded in `.terraform.lock.hcl`** (only providers are).
 
-Congratulations, now let’s proceed to [Objective 6: Terraform State Management](./06-Terraform-state-management.md), where we’ll cover how Terraform tracks resources, manages state files, and handles remote backends for collaboration. this is where the magic of Terraform's infrastructure as code really comes alive, so buckle up! State management is the heart of Terraform's ability to manage infrastructure reliably and predictably.
+---
+
+## Official References
+
+- [Modules Overview (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules)
+- [Module Block Syntax (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/syntax)
+- [Module Sources (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/sources)
+- [Standard Module Structure (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/structure)
+- [Providers Within Modules (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/providers)
+- [Module Composition (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/composition)
+- [Dependency Lock File (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/files/dependency-lock)
+
+---
+
+> **Checkpoint before you move on:** Why did the Terraform module go to therapy? It had too many unresolved dependencies and refused to open up without an `output` block! 
+
+>You now have the full modular mindset: source cleanly, keep namespaces isolated, pass providers from the root, and never trust an unpinned module version.
+>
+> **Scored under 70% on this Objective 5 quiz?** Take a quick five-minute breather, shake off the `module.X.Y` syntax, and run the three small local labs (`05a`, `05b`, `05c`) once more. On my first pass, provider inheritance vs the `providers` map and remembering that `.terraform.lock.hcl` ignores modules tripped me up too, and watching one `for_each` module actually create three files made the whole mental model click.
+
+Next up: [Objective 6: Terraform State Management](./06-Terraform-state-management.md)

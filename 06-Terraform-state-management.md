@@ -1,103 +1,76 @@
 [← README](./README.md) | [← Previous: Objective 5](./05-Terraform-modules.md) | [Next, Objective 7: Maintain Infrastructure with Terraform →](./07-Maintain-infrastructure-with-terraform.md)
 
-# Objective 6: Terraform State Management
+# Objective 6: Terraform state management
 
-> This objective moves beyond writing code and into the operational reality of Terraform. State is the source of truth, the memory of your infrastructure. Mismanage it, and you will experience production outages that no amount of clever `HCL` can fix.
+Welcome to the operational heart of Terraform. Up to now, we focused on writing clean HCL. In Objective 6, we move into what actually keeps production infrastructure safe: **state**.
 
-Below is the outline of **Objective 6**. We will cover each part in depth, with explanations, examples, and hands-on labs. You can jump to any section directly, but I recommend following the order for the best learning experience.
+Terraform state is Terraform's memory. Lose it and Terraform does not forget HCL. It forgets what it owns. That is how a quiet Tuesday becomes an incident.
 
-### 6.0: The Terraform State Mental Model
+Before diving into backends, locks, and refactoring blocks, keep these three layers cleanly separated in your head:
 
-Keep these three things separate:
+1. **Configuration (`.tf` files):** What you *want* to exist (desired state).
+2. **State (`terraform.tfstate`):** What Terraform *remembers* creating and mapping to real-world IDs.
+3. **Real infrastructure:** What *actually* exists right now in AWS, Azure, GCP, or on your local disk.
 
-- **Configuration** describes the desired end state.
-- **State** is Terraform's memory of what it believes already exists.
-- **Real infrastructure** is the actual cloud resource or local object.
+Every time you run `terraform plan`, Terraform refreshes its memory (state) against reality, then compares that reality to your configuration. Notice that **real infrastructure is reality**; state is Terraform's recorded mapping and metadata cache of managed objects.
 
-*Terraform compares configuration to state, then refreshes state from reality. If state drifts away from reality, Terraform can make the wrong choices even when the configuration is correct. That is why state must be treated as operational data, not disposable scratch space.*
+Here is our roadmap for Objective 6:
 
-The practical rule: prefer declarative refactors (`moved`, `import`, `refresh-only`) over manual state editing.
-
-- [**Objective 6a:** Describe the local backend](#objective-6a-describe-the-local-backend)
-
-- [**Objective 6b:** Describe state locking](#objective-6b-describe-state-locking)
-
-- [**Objective 6c:** Configure remote state using the backend block](#objective-6c-configure-remote-state-using-the-backend-block)
-
-- [**Objective 6d:** Manage resource drift and Terraform state](#objective-6d-manage-resource-drift-and-terraform-state)
-
-- [**Objective 6: Quiz**](#objective-6-quiz)
+- [Objective 6a: Describe the local backend](#objective-6a-describe-the-local-backend)
+- [Objective 6b: Describe state locking](#objective-6b-describe-state-locking)
+- [Objective 6c: Configure remote state using the backend block](#objective-6c-configure-remote-state-using-the-backend-block)
+- [Objective 6d: Manage resource drift and Terraform state](#objective-6d-manage-resource-drift-and-terraform-state)
+- [How HashiCorp Can Test This](#how-hashicorp-can-test-this)
+- [Objective 6 Quiz: Terraform State Management](#objective-6-quiz-terraform-state-management)
+- [Quick Revision Summary](#quick-revision-summary)
+- [Official References](#official-references)
 
 ---
 
 ## Objective 6a: Describe the local backend
 
-*Source: [`Initialize Terraform Configuration`](https://developer.hashicorp.com/terraform/tutorials/cli/init), [`Backend Type local`](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/local), [`Backend block configuration overview`](https://developer.hashicorp.com/terraform/language/v1.12.x/backend)*
+*Primary sources: [Backend Type: local (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/local), [State Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state)*
 
-### 6a.1: What is a Backend?
+### 6a.1: What Is a Backend?
 
-A backend in Terraform determines two things:
+A **backend** tells Terraform two things:
+1. **Where** your state snapshots are stored (on your local disk vs in a shared remote store like S3, GCS, Azure Storage, or HCP Terraform).
+2. **Where** Terraform operations run (locally on your machine, or remotely in HCP Terraform when using the `cloud` block).
 
-1. **Where state is stored.**
-2. **How Terraform performs operations** (locally or remotely).
+Every Terraform working directory uses **exactly one** backend. If you do not write a `backend` (or `cloud`) block, Terraform defaults automatically to the **`local` backend**.
 
-Every Terraform configuration has exactly one backend. If you do not explicitly configure one, Terraform uses the **local backend**.
+### 6a.2: How the Local Backend Works
 
-### 6a.2: The Local Backend: Default Behavior
+The `local` backend stores state as a plain-text JSON file named `terraform.tfstate` right in your working directory. You rarely need to declare it explicitly, though it looks like this under the hood:
 
-The local backend stores state in a plain JSON file named `terraform.tfstate` in the root directory of your configuration. This is the simplest setup and is perfectly fine for a **single developer** working on a personal project.
-
-**What Terraform does with the local backend:**
-
-1. During `terraform plan`, it reads `terraform.tfstate` from the current directory.
-2. During `terraform apply`, it updates `terraform.tfstate` with the new state.
-3. Before updating, it copies the existing state to `terraform.tfstate.backup` as a safety measure.
-
-**Key files created by the local backend:**
-
-- `terraform.tfstate` — The primary state file. Contains all resource metadata in JSON.
-- `terraform.tfstate.backup` — The previous state, saved before the last `apply`. Used for recovery if state is corrupted during an apply.
-
-**Example local backend configuration (explicit, though default):**
 ```hcl
-# This is what Terraform implicitly uses when no backend is specified.
-# You rarely need to write this explicitly. We write it here to understand it.
-
 terraform {
-  # The backend block defines where state is stored
   backend "local" {
-    # 'path' is the only argument. Defaults to "terraform.tfstate"
-    path = "terraform.tfstate"
+    path = "terraform.tfstate" # Optional; defaults to "terraform.tfstate"
   }
 }
 ```
 
-**Explanation of the local backend configuration:**
+How local state files behave on disk:
 
-- `terraform {` — The top-level block for configuring Terraform itself (not infrastructure).
-- `backend "local" {` — Declares that we want to use the `local` backend type. `"local"` is the backend type identifier.
-- `path = "terraform.tfstate"` — Specifies the exact file path where the state JSON will be written. This is relative to the root module directory. If omitted, it defaults to `terraform.tfstate`.
+- **`terraform.tfstate`:** Created on your first `terraform apply`. Contains every managed resource's real-world ID, attributes (including secrets in plaintext!), root outputs, `serial`, and `lineage`.
+- **`terraform.tfstate.backup`:** Before overwriting an **existing** local state file on a subsequent write, Terraform copies the previous `terraform.tfstate` to `terraform.tfstate.backup`. (Notice: on the very first `apply` in a brand-new folder, there is no prior state yet, so `.backup` appears starting on the second state-modifying operation!)
+- **Local state locking nuance (classic exam trap!):** The `local` backend **DOES** lock state on a single machine using **operating system file-locking APIs** (so two terminal windows on your own laptop do not corrupt the same file at once). What it **lacks** is **shared** locking across multiple engineers' laptops or CI runners.
 
-### 6a.3: Limitations of the Local Backend
+### 6a.3: Local Backend vs Remote Backend
 
-The local backend has critical limitations for team use:
+| Dimension | Local Backend (`backend "local"`) | Remote Backend (`s3`, `gcs`, `azurerm`, HCP Terraform) |
+|---|---|---|
+| **Where state lives** | `terraform.tfstate` on your local disk | Shared cloud object store or HCP Terraform |
+| **State locking** | Single-machine OS system-API locking only (NOT shared across a team) | Shared distributed locking across all users and CI runners (opt-in on S3 via `use_lockfile = true`) |
+| **Encryption at rest** | None (plaintext JSON on disk) | Supported via backend encryption (S3 SSE-KMS, GCS/Azure encryption, HCP Terraform default encryption) |
+| **Backups & history** | Single local `terraform.tfstate.backup` file | Cloud bucket versioning or full state version history in HCP Terraform |
+| **Team collaboration** | Unsafe (each laptop has its own copy, causing state divergence) | Built for teams and CI/CD pipelines |
+| **Best use case** | Learning, local-only experiments, solo disposable projects | Any shared team, staging, or production environment |
 
-| Limitation | Consequence |
-|------------|-------------|
-| **No state locking** | Terraform has no shared lock service in the local backend, so separate copies of the same state can be modified concurrently and overwrite each other. |
-| **State stored on disk** | The state file sits on a developer's laptop. Disk failures, accidental deletion, or `git clean` can destroy the only record of your infrastructure. |
-| **No encryption at rest** | The state file contains all resource attributes, including secrets, in plaintext on disk. Anyone with filesystem access can read them. |
-| **No collaboration** | Team members cannot share state. Each person has their own copy, leading to divergence. |
+### 6a.4: Anatomy of `terraform.tfstate`
 
-**The local backend is suitable only for:**
-
-- Learning and experimentation.
-- Single-developer personal projects.
-- Scenarios where infrastructure is disposable and no collaboration is needed.
-
-### 6a.4: What's Inside the State File?
-
-Let's examine the structure of `terraform.tfstate` to understand what we're protecting.
+Here is a trimmed snapshot of what sits inside a state file:
 
 ```json
 {
@@ -121,18 +94,12 @@ Let's examine the structure of `terraform.tfstate` to understand what we're prot
         {
           "schema_version": 1,
           "attributes": {
-            "ami": "ami-0c55b159cbfafe1f0",
             "id": "i-1234567890abcdef0",
             "instance_type": "t3.micro",
-            "private_ip": "10.0.1.42",
-            "tags": {
-              "Name": "web-server"
-            },
-            "password": "MySecretPassword123"
+            "private_ip": "10.0.1.42"
           },
           "dependencies": [
-            "aws_subnet.main",
-            "aws_security_group.allow_ssh"
+            "aws_subnet.main"
           ]
         }
       ]
@@ -141,891 +108,821 @@ Let's examine the structure of `terraform.tfstate` to understand what we're prot
 }
 ```
 
-**Key fields explained:**
+Key fields to recognize on the exam:
+- **`serial`:** A monotonically increasing integer that increments on every state write. It versions snapshots and guards against pushing stale state (remember from Objective 2: `serial` is **NOT** the locking mechanism).
+- **`lineage`:** A unique UUID generated when the state is first created. It identifies the state's ancestry so Terraform refuses to accidentally overwrite one workspace's state with an unrelated state file.
+- **`outputs` & `resources[].instances[].attributes`:** Stored in **plaintext JSON**, even for variables/outputs marked `sensitive = true`.
+- **`dependencies`:** Recorded resource addresses so Terraform knows the safe reverse order during `terraform destroy`.
 
-- `version` — The state file format version. Terraform increments this when the state schema changes.
-- `terraform_version` — The version of Terraform that last wrote this state. If you try to read this state with an older Terraform that doesn't support this format, it will error.
-- `serial` — A monotonically increasing integer that records the version of the state. Each successful state write increments it. Remote backends use it as part of concurrency safety and optimistic checks, but it is not the same thing as a lock.
-- `lineage` — A UUID generated when the state is first created. This uniquely identifies the "ancestry" of the state. If you lose state and try to recreate it from scratch, the new state will have a different lineage, and Terraform will refuse to mix them unless you explicitly override.
-- `outputs` — Contains all root module output values, stored in plaintext.
-- `resources` — An array of all managed resources. Each entry includes the resource type, local name, provider, and one or more instances (for `count`/`for_each`).
-- `instances[].attributes` — All the arguments and exported attributes of the resource, including sensitive ones. **Note the `password` field—it's in plaintext.**
-- `instances[].dependencies` — The list of resource addresses that this resource depends on. This is used to determine the correct order for destruction.
+### 6a.5: Hands-On Lab: Inspecting Local State and Plaintext Secrets
 
-### 6a.5: Hands-On Lab — Inspecting Local State
+**Runnable example:** [`examples/06a-local-state-secrets/`](./examples/06a-local-state-secrets/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
 
-**Directory:** `obj6a-lab`
-
-**File: `main.tf`** — We'll create a resource that generates a "secret" so we can find it in state.
-```hcl
-# Configures the required provider for this configuration.
-# Without this block, terraform init won't know what to download.
-terraform {
-  required_providers {
-    random = {
-      source  = "hashicorp/random"   # The registry address of the provider
-      version = "~> 3.6.0"            # Accept any 3.6.x version, but not 3.7
-    }
-  }
-}
-
-# This resource generates a random string. We give it a local name "password"
-# so we can reference it elsewhere (e.g., random_password.password.result).
-# The actual generated value will be stored in the state file in plaintext.
-resource "random_password" "password" {
-  length  = 16          # Generate 16 characters
-  special = false       # Don't include special characters like !@#$
-}
-
-# This output prints the generated password to the CLI after apply.
-# It is marked sensitive so Terraform redacts it in the terminal output,
-# but the value is STILL stored in plaintext in terraform.tfstate.
-output "generated_password" {
-  value     = random_password.password.result
-  sensitive = true        # Redacts from CLI output only, NOT from state file
-}
-```
+Open [`main.tf`](./examples/06a-local-state-secrets/main.tf). It creates a `random_password` and exports it with `sensitive = true`.
 
 **Steps:**
 
-1. `terraform init` — Downloads the `random` provider into `.terraform/providers/`.
-2. `terraform apply -auto-approve` — Creates the random password. The output is marked sensitive, so you'll see `(sensitive value)` in the terminal.
-3. Open `terraform.tfstate` in VS Code. Search for `"result"`. You will see the **actual generated password in plaintext** inside the JSON.
-4. Note the `serial` value (probably 1). Note the `lineage` value.
-5. Run `terraform plan` or `terraform apply -auto-approve` again. If there are no changes, the state serial should remain unchanged because Terraform does not rewrite state when nothing changed.
-6. Note that `terraform.tfstate.backup` also exists. This is the state from BEFORE the last apply. If your state gets corrupted, you can copy this file over `terraform.tfstate` to revert to the previous known-good state.
+1. Run the first apply:
+   ```bash
+   cd examples/06a-local-state-secrets
+   terraform init
+   terraform apply -auto-approve
+   ```
+   Notice `generated_password = <sensitive>` in the terminal, and check `ls -la`: `terraform.tfstate` exists (with `serial: 1`), and `terraform.tfstate.backup` does **not** exist yet!
+2. Inspect `terraform.tfstate`:
+   ```bash
+   grep -E '"serial"|"lineage"|"result"' terraform.tfstate
+   ```
+   Your 16-character password is right there in plain text!
+3. Run `terraform apply -auto-approve` a second time with no changes: `serial` stays `1` because nothing changed.
+4. Now change `length = 16` to `length = 20` and run `terraform apply -auto-approve`. Now `serial` bumps and `terraform.tfstate.backup` appears holding the previous snapshot! Revert `length` back to `16` and clean up:
+   ```bash
+   terraform destroy -auto-approve
+   ```
 
-**Key takeaway:** The `sensitive = true` flag on a variable or output **redacts the value from CLI output only**. It does **not** encrypt the value in the state file. The state file is a plaintext JSON document.
+### 6a.6: Mini-Quiz: Local Backend
 
----
+#### Question O6-MQ01 (`6a` | `true-false`)
+True or False: The `local` backend provides shared state locking across multiple team members' machines.
 
-### 6a.6: Mini-Quiz for 6a
+#### Question O6-MQ02 (`6a` | `single`)
+What is the purpose of the `lineage` field inside `terraform.tfstate`?
+- A. It counts how many times `terraform apply` has succeeded.
+- B. It uniquely identifies the state's history to prevent accidentally overwriting one configuration's state with an unrelated state file.
+- C. It records the exact Terraform CLI version that wrote the file.
+- D. It stores the username of the last engineer who ran `apply`.
 
-1. True/False: The local backend supports automatic state locking to prevent concurrent modifications.
-2. Multiple Choice: What is the purpose of the `lineage` field in a state file?
-   A. It tracks the number of times `apply` has been run.
-   B. It uniquely identifies the state's history to prevent mixing state from different configurations.
-   C. It stores the Terraform version that generated the state.
-   D. It records the user who last ran `terraform apply`.
-3. True/False: Marking a variable as `sensitive = true` encrypts its value in the `terraform.tfstate` file.
+#### Question O6-MQ03 (`6a` | `true-false`)
+True or False: Marking an output `sensitive = true` encrypts its value inside `terraform.tfstate` when using the `local` backend.
 
 <details>
+<summary>Show Answers (6a Mini-Quiz)</summary>
 
-<summary><strong>Show Answers</strong></summary>
+- **O6-MQ01: False**
+  - **Explanation:** The `local` backend locks state on a single machine via OS system APIs, so two terminals on the same laptop will not collide. However, it has **no shared locking** across separate laptops or CI runners, which is why teams must use a remote backend.
+  - **Source:** [Backend Type: local (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/local)
 
-**Answers & brief explanations**
+- **O6-MQ02: B (Uniquely identifies the state's history)**
+  - **Explanation:** `lineage` is a permanent UUID created with the very first state snapshot. If someone tries to push an unrelated state file, Terraform sees the `lineage` mismatch and blocks the overwrite. The counter is `serial` (**A**), the CLI version is `terraform_version` (**C**), and Terraform does not track usernames in `lineage` (**D**).
+  - **Source:** [State Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state)
 
-1. **False.** The local backend does not support state locking. This means that if two people run `terraform apply` at the same time from different machines, they can both read the same state and make changes, but the second one to write will overwrite the first, causing lost changes and corrupted state.
-2. **B.** The `lineage` field is a UUID that uniquely identifies the history of the state. If you lose your state and try to recreate it from scratch, the new state will have a different lineage. Terraform uses this to prevent mixing state from different configurations, which could lead to resource mismanagement.
-3. **False.** The `sensitive = true` flag on a variable or output only redacts the value from CLI output. It does not encrypt the value in the state file. The state file is a plaintext JSON document, and all values, including sensitive ones, are stored in plaintext.
+- **O6-MQ03: False**
+  - **Explanation:** `sensitive = true` only hides the value from CLI and UI display. Inside `terraform.tfstate`, the value is still stored in plain-text JSON.
+  - **Source:** [Manage Sensitive Data (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/manage-sensitive-data)
 
 </details>
+
+---
 
 ## Objective 6b: Describe state locking
 
-*Source: [`State Locking`](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking) [`State Storage and Locking`](https://developer.hashicorp.com/terraform/language/v1.12.x/state/backends)*
+*Primary sources: [State Locking (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking), [Backend Type: s3 (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/s3)*
 
-### 6b.1: The Concurrency Problem
+### 6b.1: The Concurrency Nightmare (Why Locking Exists)
 
-Imagine two DevOps engineers, Alice and Bob, both responsible for the same AWS infrastructure. They both have the Terraform configuration on their laptops.
+Picture two engineers, Alice and Bob, both deploying to the same AWS account at 3:00 p.m.:
+1. Both read the same remote state showing 1 server (`serial = 10`).
+2. Alice runs `terraform apply`, creates Server B, and writes state (`serial = 11`, containing Original + Server B).
+3. Two seconds later, Bob's `terraform apply` finishes creating Server C and writes his state (`serial = 11`, containing Original + Server C), **silently wiping out Alice's entry**.
+4. Now three servers exist in AWS, but Terraform only knows about two. Server B is **orphaned** (still costing money, never patched, never destroyed).
 
-1. Alice runs `terraform plan`. Terraform reads the state from an S3 bucket. The state says there's one EC2 instance.
-2. Bob also runs `terraform plan` at the exact same time. Terraform reads the same state from the S3 bucket. The state also shows one EC2 instance.
-3. Alice runs `terraform apply`. She adds a new EC2 instance. Terraform writes the new state (with two instances) to S3. **Serial changes from 10 to 11.**
-4. Bob runs `terraform apply`. His local state still says one instance. Terraform creates another new instance. It writes the state to S3, **overwriting Alice's state with a version that only has Bob's new instance. Serial 11.**
+**State locking** eliminates this race condition by acting like a single bathroom key at a coffee shop: only one operation can hold the lock at a time. While Alice holds the lock, Bob gets `Error acquiring the state lock` and waits until Alice finishes and releases it.
 
-Now:
+> **Important exam fact:** Terraform acquires a state lock automatically for **every operation that writes or refreshes state**, including **`terraform plan`**, `terraform apply`, `terraform destroy`, and `terraform state mv/rm/push`. Multiple `terraform plan` runs on a locking backend will **NOT** run concurrently unless `-lock=false` is explicitly passed!
 
-- The S3 state file shows Bob's version (two instances: original + Bob's).
-- In AWS, there are **three** instances (original + Alice's + Bob's).
-- Alice's instance still exists, but Terraform no longer knows about it. It is **orphaned**. Terraform won't manage it, update it, or destroy it. This is a disaster.
+### 6b.2: Lock Control Flags and `force-unlock`
 
-**State locking prevents this scenario entirely.**
+- **`-lock-timeout=10m`:** Tells Terraform to keep retrying to acquire the lock for up to 10 minutes instead of failing immediately. Super useful in busy CI pipelines!
+- **`-lock=false`:** Disables state locking for one command. **Dangerous** for `apply`/`destroy`; use only for emergency read-only inspection if you accept the risk of stale reads.
+- **`terraform force-unlock <LOCK_ID>`:** Manually clears a stuck lock (for example, if a CI runner lost power mid-apply and died before releasing the lock). **Safety warning:** Never run `force-unlock` until you are 100% certain the other Terraform process is genuinely dead, or you will reintroduce the exact race condition locking prevents!
 
----
+### 6b.3: S3-Native State Locking (`use_lockfile = true`) vs Deprecated `dynamodb_table`
 
-### 6b.2: What is State Locking?
+In Terraform 1.10+ and the **Terraform 1.12 exam baseline**, the `s3` backend supports **S3-native state locking** via `use_lockfile = true`. When enabled, Terraform uses S3 conditional writes (`If-None-Match`) to create a temporary `.tflock` file right next to your state object in the same S3 bucket, with **no extra AWS service to build or pay for**.
 
-State locking is a mechanism that ensures **only one person** (or CI pipeline) can modify the state at any given time.
+> **Deprecated pattern (recognise and avoid):** Older tutorials and Terraform Associate 003 guides taught `dynamodb_table = "terraform-locks"` (requiring a separate DynamoDB table with partition key `LockID`). In **Terraform 1.12**, configuring `dynamodb_table` triggers a **deprecation warning** recommending `use_lockfile = true`.
 
-Common control flags:
-
-- `-lock-timeout=10m` tells Terraform how long to keep retrying before giving up on a locked state.
-- `-lock=false` disables locking entirely. This is sometimes used for emergency reads or troubleshooting, but it is dangerous for normal apply/destroy workflows because it can reintroduce the very race conditions locking is meant to prevent.
-
-**How it works:**
-
-1. Before any operation that could modify state (`plan` with default refresh, `apply`, `destroy`), Terraform **acquires a lock** on the state.
-2. If the lock is already held by another process, Terraform waits (for a configurable timeout) or immediately errors, depending on configuration.
-3. Once the lock is acquired, Terraform proceeds with the operation.
-4. After the operation completes (success or failure), Terraform **releases the lock**.
-
-**If two people try to apply simultaneously:**
-
-1. Alice runs `terraform apply`. Terraform acquires the lock. Lock holder: Alice.
-2. Bob runs `terraform apply`. Terraform tries to acquire the lock. It sees the lock is held by Alice. Bob's Terraform immediately errors: `Error acquiring the state lock`. Bob must wait for Alice to finish.
-3. Alice's apply completes. Terraform releases the lock.
-4. Bob can now run `terraform apply` again. This time, Terraform acquires the lock and proceeds. Bob's apply reads the state that includes Alice's changes, so his plan is correct.
-
----
-
-### 6b.3: How Locks Work in Different Backends
-
-Not all backends support locking. The local backend has no locking at all (no coordination between different laptops).
-
-| Backend Type | Locking Support | Mechanism |
-|--------------|:---:|-----------|
-| **local** | ❌ No | No shared lock coordination |
-| **s3** | ✅ Yes (when configured) | DynamoDB table. Terraform writes a lock record to DynamoDB before proceeding. The record includes the operation type, timestamp, and user. |
-| **gcs** | ✅ Yes | Object generation and preconditions. GCS uses object metadata to track locks. |
-| **azurerm** | ✅ Yes | Azure Blob Storage leases. Terraform acquires a lease on the blob containing the state file. |
-| **consul** | ✅ Yes | Consul's built-in session and lock mechanism. |
-| **HCP Terraform** | ✅ Yes | Built into the platform. No additional configuration needed. |
-
----
-
-### 6b.4: Configuring Locking with S3 + DynamoDB
-
-This is the most common remote backend for teams not using HCP Terraform.
+*Cloud snippet (`🧪 syntax-only` | Provider/Backend: AWS `s3` | Auth: AWS IAM credentials with S3 read/write/delete permissions | Cost: pennies/month for S3 storage | Cleanup: empty and delete bucket after destroying managed resources)*
 
 ```hcl
-# This backend block tells Terraform to store state in an S3 bucket
-# and use a DynamoDB table for state locking.
 terraform {
+  required_version = ">= 1.12.0"
+
   backend "s3" {
-    # The S3 bucket where state will be stored
-    bucket = "my-company-terraform-state"
-
-    # The path/key within the bucket. Use a naming convention that reflects
-    # the project and environment (e.g., "prod/network/terraform.tfstate")
-    key = "prod/app/terraform.tfstate"
-
-    # The AWS region where both the bucket and DynamoDB table exist
-    region = "us-east-1"
-
-    # The DynamoDB table used for state locking. Terraform will create/use
-    # an item in this table with the same key as the state file.
-    dynamodb_table = "terraform-locks"
-
-    # Encrypt the state file at rest using S3 server-side encryption (AES-256)
-    encrypt = true
+    bucket       = "my-org-terraform-state"
+    key          = "prod/app/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true # Encrypts the state object at rest in S3
+    use_lockfile = true # S3-native locking (Terraform 1.10+, standard in 1.12)
   }
 }
 ```
 
-**Explanation:**
+| Dimension | S3 `use_lockfile = true` (Current, 1.10+ / 1.12 Baseline) | S3 `dynamodb_table` (**Deprecated** in 1.12) |
+|---|---|---|
+| **Extra AWS service required?** | **No** (uses the same S3 bucket) | Yes (requires provisioning a separate DynamoDB table with `LockID` string primary key) |
+| **How the lock works** | S3 conditional writes create/delete a `.tflock` object alongside the state file | Conditional `PutItem` / `DeleteItem` rows in DynamoDB |
+| **Terraform 1.12 CLI status** | Recommended standard | Emits deprecation warning pointing to `use_lockfile` |
+| **Enabled automatically on S3?** | No, opt-in (`use_lockfile = true` must be set) | No, opt-in (`dynamodb_table` had to be set) |
+| **IAM permissions needed** | S3 bucket object permissions (`GetObject`, `PutObject`, `DeleteObject`) | S3 permissions PLUS DynamoDB (`GetItem`, `PutItem`, `DeleteItem`) |
 
-- `backend "s3" {` — Specifies the backend type as `s3`.
-- `bucket = "my-company-terraform-state"` — The name of the S3 bucket. This bucket must already exist.
-- `key = "prod/app/terraform.tfstate"` — The S3 object key (path). This uniquely identifies the state file for this specific configuration within the bucket.
-- `region = "us-east-1"` — The AWS region where both the bucket and DynamoDB table are located.
-- `dynamodb_table = "terraform-locks"` — The name of the DynamoDB table. This table must already exist with a primary key named `LockID` (of type String). Terraform uses this table to create lock records.
-- `encrypt = true` — Enables AES-256 server-side encryption on the S3 object. Protects the state file from being read directly from S3 by unauthorized parties.
+**Shared locking support across common backends:**
+- **`s3` (with `use_lockfile = true`):** Shared locking via S3 `.tflock` object.
+- **`gcs` (Google Cloud Storage):** Built-in shared locking via object generation/preconditions.
+- **`azurerm` (Azure Blob Storage):** Built-in shared locking via Blob leases.
+- **`consul`:** Built-in shared locking via Consul sessions.
+- **HCP Terraform (`cloud` block):** Built-in shared locking automatically managed by the platform.
+- **`local`:** Single-machine OS system-API locking ONLY (NOT shared across machines).
 
-**How the DynamoDB lock works step-by-step:**
+### 6b.4: Mini-Quiz: State Locking
 
-1. Terraform writes a new item to the DynamoDB table with `LockID = "prod/app/terraform.tfstate"` and a condition that the item doesn't already exist (or the existing lock has expired).
-2. If the item already exists (someone else holds the lock), DynamoDB returns a `ConditionalCheckFailedException`. Terraform interprets this as "lock already held" and waits or errors.
-3. When the operation completes, Terraform deletes the item from DynamoDB, releasing the lock.
+#### Question O6-MQ04 (`6b` | `true-false`)
+True or False: State locking is automatically enabled on the `s3` backend without adding any locking argument to the `backend "s3"` block.
 
----
+#### Question O6-MQ05 (`6b` | `single`)
+In Terraform 1.12, which `backend "s3"` argument enables S3-native state locking without provisioning an additional AWS service?
+- A. `dynamodb_table = "terraform-locks"`
+- B. `use_lockfile = true`
+- C. `lock = true`
+- D. `enable_versioning = true`
 
-### 6b.5: Hands-On Lab — Observing Lock Behavior (Simulation)
-
-We can't easily set up S3 and DynamoDB locally, but we can demonstrate the concept by trying to run two `apply` operations on the same local state. The local backend uses file advisory locks, which might block on the same machine.
-
-**Alternative approach:** We'll create two identical configurations in separate directories that share a "remote" state via a local file that simulates a remote backend. This isn't a true remote backend but demonstrates collision.
-
-Since this is a bit contrived, I'll focus on a clear conceptual demonstration instead.
-
-**Conceptual lab — Simulating a race condition:**
-
-1. Create directory `obj6b-lab-a` with a Terraform config that creates a `local_file`.
-2. Run `terraform apply` and note the state serial.
-3. Manually copy the state file to `obj6b-lab-b`.
-4. In `obj6b-lab-a`, modify the config to create a second file. Run `terraform apply`. Serial increments.
-5. In `obj6b-lab-b`, also modify the config to create a different second file. Run `terraform apply`.
-6. Observe that `obj6b-lab-b`'s apply succeeds because it's using its own local state, not the updated state from `obj6b-lab-a`. The two directories have diverged.
-
-**Key takeaway:** Without a shared remote backend with locking, state divergence is inevitable.
-
----
-
-### 6b.6: Mini-Quiz for 6b
-
-1. True/False: State locking is automatically enabled when using the `s3` backend without any additional configuration.
-2. Multiple Choice: In the S3 + DynamoDB setup, what is the primary key of the DynamoDB table used for locking?
-   A. `StateKey`
-   B. `LockID`
-   C. `SerialNumber`
-   D. `LineageUUID`
-3. Multiple Answer: Which of the following backends support state locking? (Select THREE)
-   A. `local`
-   B. `s3` with DynamoDB
-   C. `gcs`
-   D. `http`
-   E. `azurerm`
+#### Question O6-MQ06 (`6b` | `multi(3)`)
+Which THREE remote backends support shared state locking across a distributed team? (Select THREE)
+- A. `local`
+- B. `s3` configured with `use_lockfile = true`
+- C. `gcs`
+- D. `azurerm`
+- E. `http` without a configured `lock_address`
 
 <details>
-<summary><strong>Show Answers</strong></summary>
+<summary>Show Answers (6b Mini-Quiz)</summary>
 
-1. **False.** The `s3` backend does not lock by itself. You only get locking when you also configure DynamoDB for the lock record.
+- **O6-MQ04: False**
+  - **Explanation:** Locking on the `s3` backend is opt-in. You must set `use_lockfile = true` (the Terraform 1.10+/1.12 native locking option) inside `backend "s3"` for Terraform to lock state in S3. (The older `dynamodb_table` setting is deprecated in Terraform 1.12.)
+  - **Source:** [Backend Type: s3 (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/s3)
 
-2. **B.** `LockID` is the required primary key for the DynamoDB lock table. Terraform uses that key to create and release locks for the state path.
+- **O6-MQ05: B (`use_lockfile = true`)**
+  - **Explanation:** `use_lockfile = true` stores a `.tflock` lock file right inside your S3 bucket using conditional writes. `dynamodb_table` (**A**) is deprecated in Terraform 1.12 and requires a separate DynamoDB table, `lock = true` (**C**) is not a valid `backend "s3"` argument, and bucket versioning (**D**) is for state history recovery rather than locking.
+  - **Source:** [Backend Type: s3 (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/s3)
 
-3. **B, C, E.** `s3` with DynamoDB, `gcs`, and `azurerm` support shared state locking. The local backend and `http` backend do not provide that same lock coordination.
+- **O6-MQ06: B, C, D**
+  - **Explanation:** `s3` with `use_lockfile = true` (**B**), `gcs` (**C**), and `azurerm` (**D**) all provide shared team state locking. The `local` backend (**A**) only uses single-machine OS locking, and an `http` backend without `lock_address`/`unlock_address` (**E**) does not lock state.
+  - **Source:** [State Locking (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking)
 
 </details>
+
+---
 
 ## Objective 6c: Configure remote state using the backend block
 
-*Source: [`Backend block configuration overview`](https://developer.hashicorp.com/terraform/language/v1.12.x/backend), [`State Storage and Locking`](https://developer.hashicorp.com/terraform/language/v1.12.x/state/backends)*
+*Primary sources: [Backend Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend), [The `terraform_remote_state` Data Source (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/remote-state-data)*
 
-### 6c.1: The `backend` Block Syntax
+### 6c.1: The Golden Rule of `backend` Blocks (No Variables!)
 
-We've seen the S3 backend. Let's look at the general structure.
+Try putting `bucket = var.state_bucket` inside a `backend "s3"` block and Terraform will immediately complain. **Backend blocks cannot reference input variables, `locals`, data sources, or resources.** Every value inside `backend {}` must be a static constant literal.
 
-```hcl
-terraform {
-  backend "BACKEND_TYPE" {
-    # Backend-specific arguments go here.
-    # These arguments CANNOT reference variables, locals, or resource attributes.
-    # All values must be literals or use partial configuration.
-  }
-}
-```
+Why? Think about the order of events: `terraform init` configures the backend **first**, before Terraform loads state or evaluates any variables or expressions.
 
-**Important Rule — No Interpolation in Backend Blocks:**
+### 6c.2: Partial Backend Configuration (`-backend-config`)
 
-The following is **INVALID** and will produce an error:
-
-```hcl
-# ❌ INVALID: Cannot use variables in a backend block!
-terraform {
-  backend "s3" {
-    bucket = var.state_bucket   # Error: Variables not allowed
-    key    = "prod/terraform.tfstate"
-    region = var.aws_region     # Error: Variables not allowed
-  }
-}
-```
-
-**Why this restriction exists:** Terraform must configure the backend very early in the initialization process, before it has evaluated any variables, locals, or resources. It's the first thing `terraform init` does. If backend configuration depended on variables, Terraform couldn't know where to fetch state, and therefore couldn't evaluate anything.
-
----
-
-### 6c.2: Partial Backend Configuration
-
-Since we can't use variables in the backend block, how do we handle dynamic values (like bucket names that differ per environment)? **Partial configuration.**
-
-We leave the dynamic arguments out of the backend block and provide them at `init` time via:
-
-1. A file specified with `-backend-config`
-2. Command-line key/value pairs with `-backend-config=KEY=VALUE`
-
-**Method 1: Using a file**
+If you cannot use `var.bucket_name` inside `backend "s3"`, how do you reuse the same `.tf` code across `dev`, `staging`, and `prod` buckets? Use **partial configuration**: leave environment-specific arguments empty in `main.tf` and supply them at `terraform init` time via `-backend-config`:
 
 ```hcl
 # main.tf
-# Notice the dynamic arguments are omitted—they will be provided at init time.
 terraform {
   backend "s3" {
-    # bucket, key, region, etc. NOT specified here
-    # We'll provide them when running terraform init
+    # Environment-specific bucket, key, and region supplied at init time
+    encrypt      = true
+    use_lockfile = true
   }
 }
 ```
 
-Create a separate file, `backend.hcl` (by convention named `*.backendname.tfbackend`, e.g., `config.s3.tfbackend`):
+Create an environment file (by convention named `*.s3.tfbackend`, for example `prod.s3.tfbackend`):
 
 ```hcl
-# backend.hcl — This file contains the actual configuration values.
-# It looks just like the contents of the backend block, but without the block wrapper.
-# Each line is a simple key = value assignment.
-
-bucket         = "my-state-bucket-prod"
-key            = "prod/network/terraform.tfstate"
-region         = "us-east-1"
-dynamodb_table = "terraform-locks"
-encrypt        = true
+bucket = "my-org-state-prod"
+key    = "prod/network/terraform.tfstate"
+region = "us-east-1"
 ```
 
-**Running `init`:**
+Then pass it to `init` (either as a file or individual `KEY=VALUE` flags):
 
 ```bash
-terraform init -backend-config=backend.hcl
-```
+# Option 1: From a file
+terraform init -backend-config=prod.s3.tfbackend
 
-**Explanation of the command:**
-
-- `terraform init` — The initialization command.
-- `-backend-config=backend.hcl` — Tells Terraform to read additional backend configuration from the file `backend.hcl`. Terraform merges this with any hardcoded values in the `backend` block (in this case, there are none). This file contains the dynamic environment-specific values.
-
-**Method 2: Using command-line key/value pairs**
-
-```bash
+# Option 2: Inline key=value pairs
 terraform init \
-  -backend-config="bucket=my-state-bucket-prod" \
+  -backend-config="bucket=my-org-state-prod" \
   -backend-config="key=prod/network/terraform.tfstate" \
-  -backend-config="region=us-east-1" \
-  -backend-config="dynamodb_table=terraform-locks" \
-  -backend-config="encrypt=true"
+  -backend-config="region=us-east-1"
 ```
 
-**Using partial configuration makes your code environment-agnostic.** The same `.tf` files can be used for dev, staging, and prod by passing different `backend.hcl` files.
+### 6c.3: Migrating vs Reconfiguring Backends (and `errored.tfstate`)
 
----
+When you add a remote `backend` block to a project that already has a local `terraform.tfstate` and run `terraform init`, Terraform asks: *"Do you want to copy existing state to the new backend?"*
 
-### 6c.3: Changing Backends and Migrating State
+- **Answering `yes` (or passing `terraform init -migrate-state`):** Copies your existing state into the new remote backend so Terraform keeps managing all existing resources seamlessly.
+- **Answering `no`:** Leaves your old local `terraform.tfstate` **untouched on disk** (it does NOT delete it!) and initializes the new remote backend with a brand-new empty state.
+- **Passing `terraform init -reconfigure`:** Tells Terraform to ignore any prior saved backend configuration and connect freshly to the new backend **without** migrating state.
+- **No more local `terraform.tfstate`:** Once migrated to a remote backend, Terraform reads and writes state in memory directly to the remote store. **One safety exception:** if a network glitch stops Terraform from writing the updated state back to S3 at the end of `apply`, Terraform saves an emergency local recovery file called **`errored.tfstate`** so your changes are not lost. After fixing network access, inspect and recover with `terraform state push errored.tfstate`.
 
-If you already have a local state file and you want to move to a remote backend, Terraform will detect the change when you run `terraform init` with the new backend configuration.
+### 6c.4: `cloud` Block vs `backend` Block (Mutually Exclusive)
 
-Terraform will display:
-```
-Initializing the backend...
-Do you want to copy existing state to the new backend?
-  Pre-existing state was found while migrating the previous "local" backend
-  to the newly configured "s3" backend. No existing state was found in the
-  newly configured "s3" backend. Do you want to copy this state to the new
-  "s3" backend? Enter "yes" to copy and "no" to start with an empty state.
-```
+A configuration can use **either** a `cloud {}` block (for HCP Terraform / Terraform Enterprise, covered in [Objective 8](./08-Hcp-Terraform-1.md)) **or** a `backend "<type>" {}` block (for S3, GCS, Azure, local, etc.), **NEVER both at the same time**. Defining both causes `terraform init` to error immediately.
 
-**Key options during backend migration:**
+### 6c.5: Sharing Outputs Across Stacks with `terraform_remote_state`
 
-- **Type `yes`:** Terraform copies the local state file to the S3 bucket. This is the correct choice when you're moving an existing project to a remote backend.
-- **Type `no`:** Terraform discards the local state and starts fresh with an empty state in S3. This is appropriate if you're starting from scratch.
-- **Use `-migrate-state`:** Automatically answers "yes" to the migration prompt. Useful in automation.
-- **Use `-reconfigure`:** Tells Terraform to skip the migration check entirely and reconfigure the backend without copying any existing state. This is also used when you're changing backend configuration for the same backend type (e.g., moving to a different S3 bucket).
+What if your networking team manages VPCs in one Terraform configuration (State File A) and your application team deploys servers in a separate configuration (State File B) that needs the VPC ID?
 
-```bash
-# Migrate state from local to S3, automatically answering yes
-terraform init -migrate-state -backend-config=backend.hcl
+The built-in **`terraform_remote_state`** data source reads the **root module `output` values** from another configuration's state file:
 
-# Reconfigure backend without migration (e.g., changing buckets)
-terraform init -reconfigure -backend-config=new-backend.hcl
-```
-
----
-
-### 6c.4: The `cloud` Block vs. `backend` Block
-
-From the offical study guide:
-
-> *You cannot configure a `backend` block when the configuration also contains a `cloud` configuration for storing state data.*
-
-- The `cloud` block is a simplified way to connect directly to HCP Terraform or Terraform Enterprise.
-- When you use `cloud`, HCP Terraform manages state storage, locking, and remote execution automatically—no need for a separate `backend` block.
-- If you try to use both, `terraform init` will error.
+*Cloud snippet (`🧪 syntax-only` | Backend: AWS `s3` | Auth: AWS IAM read access to target S3 bucket | Cost: S3 GET requests | Cleanup: none, read-only data source)*
 
 ```hcl
-# Use THIS for HCP Terraform:
-terraform {
-  cloud {
-    organization = "my-org"
-    workspaces {
-      name = "my-workspace"
-    }
-  }
-}
+data "terraform_remote_state" "network" {
+  backend = "s3"
 
-# OR use THIS for an independent remote backend (S3, GCS, etc.):
-terraform {
-  backend "s3" {
-    bucket = "my-bucket"
-    key    = "state.tfstate"
+  config = {
+    bucket = "my-org-terraform-state"
+    key    = "prod/network/terraform.tfstate"
     region = "us-east-1"
   }
 }
 
-# NEVER both in the same configuration!
-```
-
-We will cover the `cloud` block in detail in Objective 8.
-
----
-
-### 6c.5: State File Location After Remote Backend
-
-When you use a remote backend:
-
-- The state file is **no longer stored locally** (except during in-memory operations).
-- `terraform.tfstate` will not exist in your working directory (or if it does, it's a leftover from before migration and can be deleted).
-- Terraform reads and writes state directly to the remote backend on every operation.
-
-**Exception:** If the remote backend write fails (e.g., network error), Terraform will save a local copy of the state as `errored.tfstate` to prevent data loss. You can use this file to manually push the state with `terraform state push errored.tfstate`.
-
----
-
-### 6c.6: Hands-On Lab — Simulating a Remote Backend with Local
-
-Since we can't use S3, we'll configure a `local` backend with a custom path to simulate the concept of moving state.
-
-**Directory:** `obj6c-lab`
-
-**Step 1: Create initial config without backend.**
-
-```hcl
-# main.tf
-resource "local_file" "example" {
-  filename = "${path.module}/test.txt"
-  content  = "Hello, initial state."
-}
-```
-Run `terraform init && terraform apply -auto-approve`. State is at `terraform.tfstate`.
-
-**Step 2: Add a backend block to simulate migration.**
-```hcl
-terraform {
-  backend "local" {
-    path = "remote-state/terraform.tfstate"  # Simulates a remote location
-  }
-}
-```
-Run `terraform init`. Terraform will ask: "Do you want to copy existing state to the new backend?" Type `yes`. Terraform moves the state from `./terraform.tfstate` to `./remote-state/terraform.tfstate`.
-
-**Step 3: Verify migration.**
-- `terraform.tfstate` no longer exists (or is empty).
-- `./remote-state/terraform.tfstate` is the active state.
-
-**Step 4: Observe that `terraform plan` now uses the new state location.**
-Any changes to the configuration will be compared against the state in `remote-state/terraform.tfstate`.
-
-This simulates exactly what happens when you migrate from local to S3, just using the local filesystem as the "remote" location.
-
----
-
-### 6c.7: Mini-Quiz - Configuring Remote State
-
-1. True/False: The `backend` block can reference input variables declared in the same module.
-2. Multiple Choice: What is the correct command to migrate an existing local state file to a newly configured S3 backend?
-   A. `terraform apply -migrate-state`
-   B. `terraform init -migrate-state`
-   C. `terraform plan -reconfigure`
-   D. `terraform state push`
-3. Multiple Answer: Which of the following are valid ways to provide backend configuration values? (Select TWO)
-   A. Using variables referenced in the `backend` block.
-   B. Using the `-backend-config` command-line flag with a file path.
-   C. Using `-backend-config=KEY=VALUE` on the command line.
-   D. Setting environment variables named `TF_BACKEND_*`.
-
-<details>
-
-<summary><strong>Show Answers</strong></summary>
-
-1. **False.** The `backend` block cannot reference input variables, locals, or resource attributes. All values in the backend block must be literals or provided via partial configuration at init time.
-2. **B.** The correct command to migrate an existing local state file to a newly configured S3 backend is `terraform init -migrate-state`. This command initializes the new backend and automatically answers "yes" to the prompt about copying existing state.
-3. **B and C.** Valid ways to provide backend configuration values include using the `-backend-config` command-line flag with a file path (B) and using `-backend-config=KEY=VALUE` on the command line (C). Variables cannot be used directly in the backend block, and there are no environment variables named `TF_BACKEND_*` for backend configuration.
-
-</details>
-
-## Objective 6d: Manage resource drift and Terraform state
-
-*Source: [`Manage resource drift`](https://developer.hashicorp.com/terraform/tutorials/state/resource-drift), [`Use refresh-only mode to sync Terraform state`](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/run/modes-and-options#refresh-only-mode), [`Moved block reference`](https://developer.hashicorp.com/terraform/language/v1.12.x/block/moved), [`Removed block reference`](https://developer.hashicorp.com/terraform/language/v1.12.x/block/removed), [`Refactor Terraform state`](https://developer.hashicorp.com/terraform/language/v1.12.x/state/refactor), [`Terraform State`](https://developer.hashicorp.com/terraform/language/v1.12.x/state)*
-
-### 6d.1: What is Resource Drift?
-
-Drift occurs when the **actual state of your infrastructure** differs from what is recorded in the **Terraform state file** and defined in your **configuration**. Drift happens when someone (or something) makes changes outside of Terraform's control.
-
-**Common causes of drift:**
-
-- A teammate manually changes a security group rule in the AWS Console.
-- An auto-scaling event changes the desired capacity of an ASG.
-- A resource is deleted accidentally (or maliciously).
-- A cloud provider updates a default value for a resource attribute.
-
-### 6d.2: Detecting Drift — Refresh-Only Mode
-
-The recommended approach to detect and review drift is to use the `-refresh-only` flag with `terraform plan`.
-
-```bash
-terraform plan -refresh-only
-```
-
-**What this does:**
-
-1. Terraform queries the cloud provider APIs for the actual state of all resources.
-2. It compares the actual state with the state file.
-3. It generates a plan showing what would change in the **state file** (not the infrastructure) to match reality.
-
-**Example output:**
-```
-# aws_instance.web has been terminated outside of Terraform.
-- resource "aws_instance" "web" {
-    id = "i-1234567890abcdef0" -> null
-  }
-```
-
-This plan says: "If I were to update the state file to match reality, I would remove `aws_instance.web` because it no longer exists."
-
-**To accept these state file changes:**
-```bash
-terraform apply -refresh-only
-```
-
-**Important:** This only updates the state file. It does **not** modify your infrastructure. After this, running `terraform plan` will show that Terraform wants to **recreate** the missing instance (because the configuration still defines it, but the state no longer has it).
-
-**Why `-refresh-only` is preferred over the deprecated `terraform refresh`:**
-- `terraform refresh` (deprecated) automatically updates the state file **without showing you a plan first**. This can cause surprise state changes.
-- `-refresh-only` gives you a preview and requires confirmation, making it much safer.
-
----
-
-### 6d.3: Resolving Drift
-
-Once drift is detected, you have two options:
-
-1. **Keep the external change:** Update your Terraform configuration to match the new state of the world. Then run `terraform apply` to sync the state.
-2. **Revert the external change:** Run `terraform apply` (without `-refresh-only`) so Terraform re-applies your configuration, reverting the drifted resource back to the configured state.
-
-### 6d.4: State Manipulation CLI Commands
-
-Terraform provides commands to inspect and manipulate the state file directly. These are for **advanced use only** and should be avoided in routine workflows.
-
-**`terraform state list`** — Lists all resources in the state file.
-
-```bash
-terraform state list
-# Output:
-# random_pet.server
-# local_file.config
-# module.vpc.aws_vpc.main
-```
-
-**`terraform state show RESOURCE_ADDRESS`** — Shows detailed attributes of a specific resource from the state file.
-
-```bash
-terraform state show local_file.config
-# Output:
-# resource "local_file" "config" {
-#     content  = "test"
-#     filename = "./config.txt"
-#     id       = "abc123..."
-# }
-```
-
-- **`terraform state rm RESOURCE_ADDRESS`** — Removes a resource from the state file **without destroying the real infrastructure**. Use this when you want Terraform to "forget" about a resource so you can stop managing it without deleting it.
-
-- **`terraform state mv SOURCE DESTINATION`** — Moves a resource from one address to another within the state file. Useful when refactoring and renaming resources.
-
-- **`terraform state pull`** — Downloads the current state from the configured backend and prints it as JSON to stdout. Useful for scripting and inspection.
-
-- **`terraform state push STATE_FILE`** — Uploads a state file to the configured backend. **Extremely dangerous.** Overwrites the remote state. Terraform protects against accidental push by checking lineage and serial numbers, but `-force` bypasses these protections.
-
----
-
-### 6d.5: The `moved` Configuration Block
-
-Instead of using `terraform state mv` (which is manual and error-prone), Terraform 1.1+ supports the `moved` block to declaratively refactor state.
-
-```hcl
-# Suppose we rename our module from 'network' to 'networking'
-# We add this moved block so Terraform knows this is a rename, not a destroy/create
-
-moved {
-  from = module.network   # The old address in state
-  to   = module.networking  # The new address in the configuration
-}
-```
-
-When you run `terraform plan`, Terraform recognizes that the resource at `module.network` in the state should map to `module.networking` in the configuration. It will move the state entry without destroying or recreating any infrastructure.
-
-**Benefits of `moved` over `state mv`:**
-
-- It's in the configuration, so it's version-controlled and reviewable.
-- It's visible during `plan`, so the team can see the refactoring.
-- Terraform validates that the move makes sense.
-
-### 6d.6: Importing Existing Resources
-
-To bring existing infrastructure (created outside Terraform) under management, use the `import` block (Terraform 1.5+) or the legacy `terraform import` command.
-
-**Configuration-driven import (Terraform 1.5+):**
-
-```hcl
-# Declare the resource you want to import (with its required arguments)
-resource "aws_instance" "legacy" {
+resource "aws_instance" "app" {
+  ami           = data.aws_ami.ubuntu.id
   instance_type = "t3.micro"
-  ami           = "ami-abc123"
-}
-
-# The import block tells Terraform to find an existing resource
-# with the given ID and bind it to the resource address in state.
-import {
-  id = "i-1234567890abcdef0"   # The cloud provider's identifier for the resource
-  to = aws_instance.legacy     # The Terraform resource address to import into
+  subnet_id     = data.terraform_remote_state.network.outputs.public_subnet_id
 }
 ```
 
-Then run `terraform plan -generate-config-out=generated.tf` to optionally generate the full configuration, or just run `terraform apply` to import. Terraform will find the resource in AWS, pull its attributes into the state file, and associate it with `aws_instance.legacy`.
+> **CRITICAL SECURITY CAVEAT (High-Value Exam Point!):**
+> Even though `terraform_remote_state` only exposes `outputs.*` in HCL, under the hood it **downloads the entire remote state snapshot**! That means any user or CI job using `terraform_remote_state` must be granted read access to the entire state file (including any secrets stored in that state).
+>
+> **HashiCorp's recommended alternatives:**
+> 1. In HCP Terraform / Terraform Enterprise, prefer the **`tfe_outputs`** data source (reads only workspace outputs via API without granting full state-file access).
+> 2. Outside HCP Terraform, explicitly publish shared values to a dedicated configuration store (like AWS SSM Parameter Store, Consul, or DNS) and read them with regular data sources.
 
-We will cover import in depth in Objective 7.
+### 6c.6: Hands-On Lab: Simulating Backend State Migration Locally
 
----
+**Runnable example:** [`examples/06c-backend-migration-local/`](./examples/06c-backend-migration-local/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
 
-### 6d.7: Hands-On Lab — Drift Detection and State Management
-
-**Directory:** `obj6d-lab`
-
-**File: `main.tf`**
-
-```hcl
-# Standard setup
-terraform {
-  required_providers {
-    local = { source = "hashicorp/local", version = "~> 2.5" }
-  }
-}
-
-# Create a file that we will delete manually to simulate drift
-resource "local_file" "config" {
-  filename = "${path.module}/config.txt"
-  content  = "Important configuration data."
-}
-```
+Open [`main.tf`](./examples/06c-backend-migration-local/main.tf) to simulate migrating from default local state (`./terraform.tfstate`) to a separate backend path (`./remote-state/terraform.tfstate`).
 
 **Steps:**
 
-1. `terraform init && terraform apply -auto-approve`
-2. Verify `config.txt` exists and state is clean.
-3. **Simulate drift:** Manually delete `config.txt` (right-click delete in VS Code or `rm config.txt`).
-4. Run `terraform plan -refresh-only`. Observe Terraform detects the file is missing and proposes to remove it from state.
-5. Run `terraform apply -refresh-only`. Terraform updates the state to reflect the missing file.
-6. Run `terraform state list`. The file is gone from state.
-7. Run `terraform plan`. Terraform now wants to **create** `config.txt` again because it's in the configuration but not in state after the refresh-only apply.
-8. Run `terraform apply`. The file is recreated.
+1. Initialize and apply using the default local backend:
+   ```bash
+   cd examples/06c-backend-migration-local
+   terraform init
+   terraform apply -auto-approve
+   ls terraform.tfstate
+   ```
+2. Uncomment the `backend "local" { path = "remote-state/terraform.tfstate" }` block inside `main.tf` and run:
+   ```bash
+   terraform init -migrate-state
+   ```
+   Terraform detects the pre-existing state and migrates it into `remote-state/terraform.tfstate`!
+3. Run `terraform plan` and confirm Terraform reports `No changes` against the migrated state.
+4. Clean up (`terraform destroy -auto-approve`, re-comment the `backend` block, and remove `remote-state/`).
 
-**Additional state exercises:**
+### 6c.7: Mini-Quiz: Configuring Remote State
 
-- Run `terraform state list` to see the resource address.
-- Run `terraform state show local_file.config` to see its attributes.
-- Use a `moved` block to rename the resource. Add `moved { from = local_file.config; to = local_file.app_config }` and rename the resource in `main.tf`. Run `terraform plan` to see the move.
+#### Question O6-MQ07 (`6c` | `true-false`)
+True or False: A `backend` block inside `terraform {}` can reference input variables declared in the same root module.
 
----
+#### Question O6-MQ08 (`6c` | `single`)
+Which command migrates an existing local state file into a newly configured `s3` backend automatically?
+- A. `terraform apply -migrate-state`
+- B. `terraform init -migrate-state`
+- C. `terraform plan -reconfigure`
+- D. `terraform state migrate`
 
-### 6d.8: State Management Best Practices
-
-Use these habits in real projects:
-
-- Store state in a remote backend with locking for any shared environment.
-- Restrict access to state files and backend credentials to the smallest necessary team.
-- Prefer `moved`, `import`, `-refresh-only`, and `terraform state` commands over manual edits to `terraform.tfstate`.
-- If you need to read outputs from another stack, use `terraform_remote_state` carefully and treat it like an API boundary, not a casual shortcut.
-- Before dangerous refactors, take a backup of state and confirm the target backend has versioning or rollback support.
-- Never commit state files or backup state files to version control.
-
-
----
-
-### 6d.9: Mini-Quiz - Resource Drift and State Management
-
-1. True/False: `terraform apply -refresh-only` modifies both the state file and the real infrastructure to reconcile drift.
-2. Multiple Choice: Which command would you use to see all resources currently tracked in the state file?
-   A. `terraform show`
-   B. `terraform state list`
-   C. `terraform plan`
-   D. `terraform output`
-3. Multiple Answer: Which approaches can be used to safely refactor state when renaming resources? (Select TWO)
-   A. `terraform state mv`
-   B. The `moved` configuration block
-   C. `terraform state rm` followed by `terraform import`
-   D. Manually editing `terraform.tfstate`
+#### Question O6-MQ09 (`6c` | `multi(2)`)
+Which TWO methods are valid ways to supply omitted backend arguments during partial backend configuration? (Select TWO)
+- A. Referencing `var.*` expressions inside the `backend` block
+- B. Passing `-backend-config=<PATH>` pointing to a `.tfbackend` file during `terraform init`
+- C. Passing `-backend-config="KEY=VALUE"` flags during `terraform init`
+- D. Setting environment variables named `TF_BACKEND_BUCKET`
 
 <details>
+<summary>Show Answers (6c Mini-Quiz)</summary>
 
-<summary><strong>Show Answers</strong></summary>
+- **O6-MQ07: False**
+  - **Explanation:** Backend blocks are evaluated at the start of `terraform init`, before input variables or locals exist. Every value inside a `backend` block must be a static literal or provided via partial configuration (`-backend-config`).
+  - **Source:** [Backend Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend)
 
-1. **False.** `terraform apply -refresh-only` only updates the state file to match the actual infrastructure. It does not modify any real resources. To reconcile drift by modifying infrastructure, you would run `terraform apply` without the `-refresh-only` flag after updating the state.
-2. **B.** The command to see all resources currently tracked in the state file is `terraform state list`. This lists the addresses of all resources in the state.
-3. **A and B.** The `terraform state mv` command can be used to manually move a resource in state, but the `moved` configuration block is the recommended way to declaratively refactor state when renaming resources. Both methods are valid, but the `moved` block provides better visibility and version control. Manually editing `terraform.tfstate` is dangerous and should be avoided.
+- **O6-MQ08: B (`terraform init -migrate-state`)**
+  - **Explanation:** State migration happens during `terraform init` using the `-migrate-state` flag. Neither `apply -migrate-state` (**A**), `plan -reconfigure` (**C**), nor `state migrate` (**D**) is a valid command for migrating backends.
+  - **Source:** [Command: init (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/init#backend-initialization)
+
+- **O6-MQ09: B, C**
+  - **Explanation:** Partial backend configuration accepts either a file via `-backend-config=prod.s3.tfbackend` (**B**) or inline pairs via `-backend-config="bucket=..."` (**C**). Variables inside `backend {}` (**A**) are forbidden, and Terraform Core does not read `TF_BACKEND_*` environment variables (**D**).
+  - **Source:** [Partial Backend Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend#partial-configuration)
 
 </details>
 
-## Objective 6: Quiz
+---
 
-> You should know the drill by now, no peeping at the answers until you've given it your best shot!
+## Objective 6d: Manage resource drift and Terraform state
 
-**Question 1 (True/False):**
+*Primary sources: [State Refactoring (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/refactoring), [Removed Block (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/resources/syntax#removing-resources), [State CLI Commands (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state)*
 
-The default local backend supports state locking using filesystem advisory locks that are reliable across multiple machines.
+### 6d.1: Detecting and Resolving Resource Drift
 
-**Question 2 (Multiple Choice):**
+**Drift** happens whenever real-world infrastructure changes outside Terraform (a teammate tweaks a firewall port in the AWS Console, an autoscaler changes instance count, or someone deletes a resource manually).
 
-You have a Terraform project using the local backend. You want to migrate to an S3 backend with DynamoDB locking. You add the `backend "s3"` block to your configuration. What command should you run next?
-```
-⬜ `terraform apply`
-⬜ `terraform init -migrate-state`
-⬜ `terraform plan -reconfigure`
-⬜ `terraform state push`
-```
-**Question 3 (Multiple Answer):**
+The modern, safe drift workflow uses **`-refresh-only`**:
 
-Which of the following are stored directly in the Terraform state file? (Select **THREE**)
-```
-⬜ The `serial` number
-⬜ The `lineage` UUID
-⬜ The provider plugin binaries
-⬜ Resource attribute values (including secrets)
-⬜ The dependency graph of resources
-```
-**Question 4 (True/False):**
+1. **Inspect drift safely:** Run `terraform plan -refresh-only`. Terraform queries real infrastructure, compares it to state, and previews what would change **in the state file only** without touching any real infrastructure.
+2. **Sync state (optional):** Run `terraform apply -refresh-only` to accept those real-world observations into state (still modifies **zero** real infrastructure!).
+3. **Decide how to resolve drift:**
+   - **Keep the manual change:** Update your `.tf` files to match reality, then run `terraform plan` / `terraform apply` until the plan is clean.
+   - **Revert the manual change:** Run a normal `terraform apply` so Terraform pushes your `.tf` configuration back onto the cloud resource (or recreates a deleted resource).
 
-The `backend` block inside `terraform {}` can reference `var.bucket_name` to dynamically set the S3 bucket for state storage.
+> **Deprecated pattern (recognise and avoid):** `terraform refresh` updates the state file **immediately with zero preview or confirmation prompt**. Always prefer `terraform plan -refresh-only` followed by `terraform apply -refresh-only`.
 
-**Question 5 (Multiple Choice):**
+### 6d.2: `terraform state` CLI Commands (Risks & Recovery Guide)
 
-What is the primary reason state locking is essential for team workflows?
-```
-⬜ It encrypts the state file at rest.
-⬜ It prevents two users from running `terraform plan` simultaneously.
-⬜ It prevents concurrent `apply` operations from corrupting the state file.
-⬜ It enables remote execution of Terraform commands.
-```
+Never open `terraform.tfstate` in a text editor and edit JSON by hand! When you must inspect or surgically modify state, use `terraform state` subcommands, and know the exact risk and recovery path for each one:
 
-**Question 6 (Multiple Choice):**
+| Command | What It Does | Risk Level | Risk & Recovery Guidance |
+|---|---|---|---|
+| `terraform state list [filter]` | Lists all resource addresses tracked in state | **Safe (read-only)** | No state mutation; safe anytime. |
+| `terraform state show <addr>` | Displays all recorded attributes of one resource | **Safe (read-only)** | May print sensitive attribute values to your terminal! Avoid pasting output into public tickets. |
+| `terraform state pull` | Downloads remote state JSON to stdout | **Safe (read-only)** | Output contains plaintext secrets; never commit redirected `.json` backups to Git. Use before risky state edits as a manual backup! |
+| `terraform state mv <src> <dst>` | Moves/renames a resource address in state without recreating real infra | **Medium (mutates state)** | Imperative (not in Git PR review); typo in destination can mis-map a resource. **Recovery:** Move it back with reverse `state mv` or restore from remote state versioning / pre-edit `state pull` backup. Prefer declarative `moved` blocks! |
+| `terraform state rm <addr>` | Deletes a resource from state **without destroying** the real cloud object | **Medium-High (mutates state)** | Orphans the real cloud resource (it keeps running and billing). If you keep the `resource` block in `.tf`, the next `apply` will try to create a duplicate! **Recovery:** Re-import the resource (`import` block or `terraform import`) or restore prior state backup. Prefer declarative `removed` blocks! |
+| `terraform state push <file>` | Uploads a local state file, overwriting remote state | **Extreme (overwrites entire state)** | Can wipe out teammates' recent applies if `-force` is misused. Terraform checks `lineage` and `serial` by default to guard against stale pushes. **Recovery:** Always run `terraform state pull > backup.tfstate` first, enable backend versioning (e.g., S3 bucket versioning), and almost never use `-force`. |
 
-You have an existing local state file with resources. You configure an S3 backend for the first time. After running `terraform init`, Terraform prompts you about migrating state. You type `no`. What happens?
-```
-⬜ The local state file is encrypted and kept as backup.
-⬜ The local state is deleted and the S3 backend starts with an empty state.
-⬜ The local state is copied to S3 without any prompt.
-⬜ An error is thrown and `init` fails.
+### 6d.3: Declarative Refactoring: `moved` Blocks (1.1+) and `removed` Blocks (1.7+)
+
+Modern Terraform replaces imperative `state mv` and `state rm` commands with **declarative configuration blocks** that live in Git, show up in `terraform plan` pull-request reviews, and run automatically in CI/CD pipelines.
+
+#### 1. `moved` Block (Terraform 1.1+): Rename or Move Without Destroying
+
+```hcl
+moved {
+  from = aws_instance.old_web
+  to   = module.web.aws_instance.server
+}
 ```
 
-**Question 7 (True/False):**
+#### `terraform state mv` vs `moved` Block
 
-`terraform apply -refresh-only` will update your infrastructure to match the configuration if drift is detected.
+| Dimension | `terraform state mv` (CLI Command) | `moved {}` Block (Terraform 1.1+) |
+|---|---|---|
+| **Style** | Imperative one-off CLI command | Declarative HCL block in `.tf` files |
+| **Version-controlled & PR-reviewable?** | No (happens directly against state) | **Yes** (reviewed alongside the code rename) |
+| **Works in automated CI / HCP Terraform?** | Hard (requires manual CLI intervention) | **Yes** (executes smoothly during `plan`/`apply`) |
+| **Cross-state moves?** | Supports `-state-out` for separate state files | Same state / configuration only |
+| **When to keep vs delete** | Runs once immediately | Can stay in config safely (idempotent) or be removed once all environments have applied |
 
-**Question 8 (Multiple Choice):**
+#### 2. `removed` Block (Terraform 1.7+): Stop Tracking Without Destroying
 
-Which CLI command is the **safest** way to inspect what changes would occur to the state file due to external resource modifications?
-```
-⬜ `terraform refresh`
-⬜ `terraform plan -refresh-only`
-⬜ `terraform apply -auto-approve`
-⬜ `terraform state pull`
-```
-**Question 9 (Multiple Answer):**
+Suppose you want to hand off an S3 bucket or database to another team's Terraform workspace without deleting the live resource. Delete the `resource` block from your `.tf` file and add a `removed` block with `lifecycle { destroy = false }`:
 
-Which backends support state locking? (Select **THREE**)
-```
-⬜ `local`
-⬜ `s3` with a DynamoDB table
-⬜ `gcs`
-⬜ `azurerm`
-⬜ `http`
-```
+```hcl
+removed {
+  from = aws_s3_bucket.handed_off_bucket
 
-**Question 10 (True/False):**
-
-When using a remote backend, the `terraform.tfstate` file is still written to the local disk after every successful `apply`.
-
-**Question 11 (Multiple Choice):**
-
-What does the `moved` block in Terraform configuration do?
-```
-⬜ It physically moves cloud resources to a different region.
-⬜ It tells Terraform to rename a resource in the state file without destroying the actual resource.
-⬜ It backs up the state file to a remote location.
-⬜ It locks the state file during long-running operations.
-```
-**Question 12 (Multiple Choice):**
-
-You accidentally delete an EC2 instance manually via the AWS Console. This instance was managed by Terraform. What will `terraform plan` show the next time you run it?
-```
-⬜ No changes; Terraform will update the state automatically.
-⬜ Terraform will propose to recreate the instance.
-⬜ Terraform will error because the state is corrupted.
-⬜ Terraform will ask you to import the instance.
-```
-**Question 13 (True/False):**
-
-The `terraform state rm` command destroys the real-world resource before removing it from the state file.
-
-**Question 14 (Multiple Answer):**
-
-Which of the following are valid methods for providing backend configuration values when they cannot be hardcoded? (Select **TWO**)
-```
-⬜ Using `-backend-config=KEY=VALUE` at `init` time.
-⬜ Using `-backend-config=PATH` to point to a configuration file.
-⬜ Setting environment variables like `TF_BACKEND_BUCKET`.
-⬜ Using `locals` in the `backend` block.
+  lifecycle {
+    destroy = false # Stops tracking in state WITHOUT deleting the real bucket!
+  }
+}
 ```
 
-**Question 15 (Multiple Choice):**
+> **Watch the default!** Inside a `removed` block, `lifecycle { destroy = true }` is the default if you omit `destroy = false`. Setting `destroy = false` is what makes `removed` behave like `terraform state rm` (forget without destroying).
 
-What is the effect of running `terraform state rm aws_instance.web`?
-```
-⬜ Terraform destroys the EC2 instance and removes it from state.
-⬜ Terraform removes the EC2 instance from state but does NOT destroy it.
-⬜ Terraform locks the state to prevent further changes.
-⬜ Terraform renames the resource in state.
-```
-**Question 16 (True/False):**
+#### `terraform state rm` vs `removed` Block
 
-The `terraform.tfstate.backup` file is a JSON file that can be manually restored to revert state to the previous version.
+| Dimension | `terraform state rm` (CLI Command) | `removed {}` Block (Terraform 1.7+) |
+|---|---|---|
+| **Style** | Imperative CLI command (modifies state immediately) | Declarative HCL block executed during `plan` and `apply` |
+| **Destroys real-world infrastructure?** | Never (always forgets from state only) | Depends on `lifecycle.destroy`: `destroy = false` forgets only; `destroy = true` (default) destroys |
+| **Visible in `terraform plan`?** | No (no preview step) | **Yes** (shows `# <addr> will no longer be managed by Terraform, but will not be destroyed`) |
+| **Version-controlled & CI-friendly?** | No | **Yes** (auditable in Git and safe for HCP Terraform VCS runs) |
+| **Also works with `import`?** | Separate CLI workflow | Pairs cleanly with `import` blocks (1.5+) for full declarative hand-offs across stacks |
 
-**Question 17 (Multiple Choice):**
+*(Note: Bringing existing brownfield resources INTO state using `import` blocks [1.5+] and the supported `terraform import` CLI command is covered in full detail in [Objective 7a](./07-Maintain-infrastructure-with-terraform.md#objective-7a-import-existing-infrastructure-into-your-terraform-workspace).)*
 
-A configuration has both a `cloud` block and a `backend` block defined in the `terraform {}` block. What happens when you run `terraform init`?
-```
-⬜ The `cloud` block takes precedence; the `backend` block is ignored.
-⬜ The `backend` block takes precedence; the `cloud` block is ignored.
-⬜ Terraform merges both configurations.
-⬜ Terraform raises an error because they are mutually exclusive.
-```
-**Question 18 (True/False):**
+### 6d.4: Hands-On Lab: Drift Detection, `moved`, and `removed` Blocks
 
-State locking guarantees that only one `terraform apply` can modify state at a time, but multiple `terraform plan` operations can run concurrently without any issue.
+**Runnable example:** [`examples/06d-drift-moved-removed/`](./examples/06d-drift-moved-removed/) (`✅ validated (fmt+validate, Terraform 1.15.8)`, `▶️ executed locally (Terraform 1.15.8)`).
 
-**Question 19 (Multiple Choice):**
+Inspect [`main.tf`](./examples/06d-drift-moved-removed/main.tf) to practice drift detection (`-refresh-only`), `state list`/`show`, `moved`, and `removed` (`destroy = false`) on your laptop.
 
-You want to move a Terraform-managed resource from `aws_instance.old_name` to `aws_instance.new_name` in the same state file without destroying the instance. Which approach is the most declarative and recommended?
-```
-⬜ Use `terraform state mv aws_instance.old_name aws_instance.new_name`
-⬜ Use a `moved` block: `moved { from = aws_instance.old_name; to = aws_instance.new_name }`
-⬜ Edit `terraform.tfstate` directly to change the name
-⬜ Run `terraform destroy` and recreate with the new name
-```
-**Question 20 (Multiple Answer):**
+**Steps:**
 
-Which of the following statements about the state file are true? (Select **TWO**)
-```
-⬜ It should be committed to version control to enable collaboration.
-⬜ It can contain sensitive data in plaintext.
-⬜ It maps configuration resource addresses to real-world resource IDs.
-⬜ It is automatically encrypted by Terraform when using the `local` backend.
-```
+1. Initialize and apply:
+   ```bash
+   cd examples/06d-drift-moved-removed
+   terraform init
+   terraform apply -auto-approve
+   ```
+2. Inspect state:
+   ```bash
+   terraform state list
+   terraform state show local_file.config
+   ```
+3. **Simulate drift:** delete `config.txt` manually and preview state sync:
+   ```bash
+   rm config.txt
+   terraform plan -refresh-only
+   terraform apply -refresh-only -auto-approve
+   ```
+   `local_file.config` is removed from state because it disappeared on disk. Now run `terraform apply -auto-approve` to recreate `config.txt`.
+4. **Practice `moved`:** rename `resource "local_file" "config"` to `resource "local_file" "app_config"` (and update `output "managed_files"`), uncomment the `moved` block in `main.tf`, and run `terraform plan`. Notice Terraform says `local_file.config has moved to local_file.app_config` with **0 to add, 0 to destroy**!
+5. **Practice `removed` (`destroy = false`):** delete `resource "local_file" "legacy_note"` (and remove it from `output "managed_files"`), uncomment the `removed` block, and run `terraform apply -auto-approve`. Confirm `terraform state list` no longer lists `legacy_note`, while `ls legacy-note.txt` proves the file is still safely on disk!
+6. Clean up (`terraform destroy -auto-approve`, remove `legacy-note.txt`, and restore `main.tf` if needed).
+
+### 6d.5: Mini-Quiz: Drift and State Refactoring
+
+#### Question O6-MQ10 (`6d` | `true-false`)
+True or False: `terraform apply -refresh-only` modifies both the state file and the real-world cloud infrastructure to fix drift.
+
+#### Question O6-MQ11 (`6d` | `single`)
+Which command prints the resource addresses of every object currently tracked in the state file?
+- A. `terraform show`
+- B. `terraform state list`
+- C. `terraform plan`
+- D. `terraform output`
+
+#### Question O6-MQ12 (`6d` | `multi(2)`)
+Which TWO approaches safely rename a resource address in Terraform state without destroying and recreating the underlying cloud infrastructure? (Select TWO)
+- A. `terraform state mv`
+- B. A `moved` block in configuration
+- C. Running `terraform destroy` followed by `terraform apply`
+- D. Manually editing `terraform.tfstate` in a text editor
 
 <details>
-<summary>Answer</summary>
+<summary>Show Answers (6d Mini-Quiz)</summary>
 
-1. **False.** The local backend uses filesystem advisory locks, which are not reliable across multiple machines. This means that if two users run `terraform apply` at the same time from different machines, they can both read the same state and make changes, but the second one to write will overwrite the first, causing lost changes and corrupted state.
-2. **`terraform init -migrate-state`.** This command initializes the new backend and automatically answers "yes" to the prompt about copying existing state from the local backend to the S3 backend. This is the correct way to migrate state when changing backends.
-3. **The `serial` number, the `lineage` UUID, and resource attribute values (including secrets) are stored in the state file.** The provider plugin binaries are not stored in the state file; they are downloaded and stored separately on disk. The dependency graph is not explicitly stored in the state file; it is derived from the configuration and resource relationships.
-4. **False.** The `backend` block cannot reference variables, locals, or resource attributes. All values in the backend block must be literals or provided via partial configuration at init time. This is because Terraform needs to configure the backend before it can evaluate any variables.
-5. **It prevents concurrent `apply` operations from corrupting the state file.** State locking ensures that only one `terraform apply` can modify the state at a time. This prevents two users from making conflicting changes that could corrupt the state file and lead to resource mismanagement.
-6. **The local state is deleted and the S3 backend starts with an empty state.** If you type `no` at the migration prompt, Terraform does not copy the existing local state to S3. Instead, it starts with an empty state in the new backend. This means that Terraform will not be aware of any existing resources until you manually import them or recreate them.
-7. **False.** `terraform apply -refresh-only` only updates the state file to match the actual infrastructure. It does not modify any real resources. To reconcile drift by modifying infrastructure, you would run `terraform apply` without the `-refresh-only` flag after updating the state.
-8. **`terraform plan -refresh-only`.** This command allows you to see what changes would occur to the state file due to external resource modifications without actually applying any changes to the infrastructure. The deprecated `terraform refresh` command would update the state file without showing a plan first, which can lead to surprise changes.
-9. **`s3` with a DynamoDB table, `gcs`, and `azurerm` support state locking.** The `local` backend does not support state locking across multiple machines, and the `http` backend does not have built-in locking capabilities.
-10. **False.** When using a remote backend, the `terraform.tfstate` file is not written to the local disk. Instead, Terraform reads and writes state directly to the remote backend on every operation. The local `terraform.tfstate` file may exist as a leftover from before migration, but it is not used after the backend is configured.
-11. **It tells Terraform to rename a resource in the state file without destroying the actual resource.** The `moved` block allows you to declaratively refactor state when renaming resources. Terraform will move the state entry from the old address to the new address without destroying or recreating any infrastructure.
-12. **Terraform will propose to recreate the instance.** Since the instance was deleted outside of Terraform, the next time you run `terraform plan`, Terraform will see that the resource defined in the configuration is missing from the state and will propose to create it again.
-13. **False.** The `terraform state rm` command removes a resource from the state file but does NOT destroy the real-world resource. This is useful when you want Terraform to "forget" about a resource so you can stop managing it without deleting it.
-14. **Using `-backend-config=KEY=VALUE` at `init` time and using `-backend-config=PATH` to point to a configuration file are valid methods for providing backend configuration values.** Setting environment variables like `TF_BACKEND_BUCKET` is not a standard method for backend configuration, and using `locals` in the `backend` block is not allowed since the backend block cannot reference variables or locals.
-15. **Terraform removes the EC2 instance from state but does NOT destroy it.** The `terraform state rm` command only modifies the state file, allowing you to stop managing the resource with Terraform while leaving it intact in the cloud provider.
-16. **True.** The `terraform.tfstate.backup` file is a JSON file that contains the previous version of the state before the last successful operation. It can be manually restored by copying it back to `terraform.tfstate` if you need to revert to the previous state.
-17. **Terraform raises an error because they are mutually exclusive.** You cannot have both a `cloud` block and a `backend` block in the same configuration. The `cloud` block is used for HCP Terraform or Terraform Enterprise, while the `backend` block is used for independent remote backends. Terraform will not allow both to be configured at the same time.
-18. **True.** State locking ensures that only one `terraform apply` can modify the state at a time, preventing corruption. However, multiple `terraform plan` operations can run concurrently without issue since they do not modify state.
-19. **Use a `moved` block: `moved { from = aws_instance.old_name; to = aws_instance.new_name }`.** This is the most declarative and recommended approach for refactoring state when renaming resources. It allows you to version control the change and provides visibility during `plan`. Using `terraform state mv` is manual and less transparent, while editing `terraform.tfstate` directly is dangerous and should be avoided.
-20. **It can contain sensitive data in plaintext and it maps configuration resource addresses to real-world resource IDs.** The state file can contain sensitive information such as resource attributes, which may include secrets. It also serves as a mapping between the resource addresses defined in your configuration and the actual resource IDs in the cloud provider. The state file should not be committed to version control, and it is not automatically encrypted when using the `local` backend.  
+- **O6-MQ10: False**
+  - **Explanation:** `-refresh-only` NEVER changes real infrastructure; it only updates the state file to match what currently exists in the real world.
+  - **Source:** [Command: apply (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/apply#planning-modes)
+
+- **O6-MQ11: B (`terraform state list`)**
+  - **Explanation:** `terraform state list` prints a clean list of every resource address tracked in state (such as `module.vpc.aws_subnet.public[0]`). `terraform show` (**A**) dumps every attribute of every resource, `plan` (**C**) computes diffs, and `output` (**D**) prints root outputs only.
+  - **Source:** [Command: state list (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/list)
+
+- **O6-MQ12: A, B**
+  - **Explanation:** Both `terraform state mv` (**A**) and declarative `moved` blocks (**B**, preferred for Git review and CI) rename state entries without touching real infrastructure. Destroying and recreating (**C**) causes downtime/data loss, and hand-editing JSON state (**D**) risks corrupting state.
+  - **Source:** [State Refactoring (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/refactoring)
 
 </details>
 
+---
+
+## How HashiCorp Can Test This
+
+Master these eight Objective 6 exam traps:
+
+1. **S3 locking in Terraform 1.12 = `use_lockfile = true`:** Treat `dynamodb_table` as **deprecated** (recognise and avoid). S3 locking is still opt-in, not automatic.
+2. **Local backend locking nuance:** `local` locks on a single host via OS system APIs, **not** across multiple machines or engineers.
+3. **`terraform plan` DOES lock state by default:** Multiple `terraform plan` runs against a locking backend will block/fail unless `-lock=false` is passed.
+4. **No variables in `backend {}`:** Use partial configuration (`-backend-config=file` or `-backend-config="key=value"`) during `terraform init`.
+5. **`cloud` block vs `backend` block:** Mutually exclusive; using both errors on `init`.
+6. **Answering `no` to migration does NOT delete local state:** It leaves local `terraform.tfstate` untouched on disk and starts the new remote backend empty.
+7. **`terraform_remote_state` security trap:** It only exposes `outputs`, **but requires read permission to the entire remote state snapshot** (including secrets). Prefer `tfe_outputs` in HCP Terraform or external parameter stores.
+8. **`moved` (1.1+) vs `removed` (1.7+):** `moved` replaces `state mv` (renaming without recreating); `removed` with `lifecycle { destroy = false }` replaces `state rm` (forgetting from state without destroying).
 
 ---
 
-Look at you now, a Terraform state management expert! You've learned about the critical role of the state file, how to manage it with remote backends, detect and resolve drift, and even manipulate state directly when necessary. This knowledge is essential for working with Terraform in real-world scenarios, especially in team environments where collaboration and state integrity are paramount.
+## Objective 6 Quiz: Terraform State Management
 
-Let's proceed to [**Objective 7: Maintain infrastructure with Terraform**](./07-Maintain-infrastructure-with-terraform.md), where we'll cover how to import existing resources, manage secrets in state, and handle more complex state management scenarios.
+*These are original certification-style practice questions aligned to Terraform 1.12. Record your answers for all 30 questions (`O6-Q01` to `O6-Q30`) before opening the answer key.*
 
+#### Question O6-Q01 (`6a` | `true-false`)
+True or False: The default `local` backend provides reliable shared state locking across multiple engineers' workstations.
+
+#### Question O6-Q02 (`6c` | `single`)
+You have an existing Terraform project using the `local` backend and add a `backend "s3"` block configured with `use_lockfile = true`. Which command initializes the new backend and migrates your existing local state automatically?
+- A. `terraform apply`
+- B. `terraform init -migrate-state`
+- C. `terraform plan -reconfigure`
+- D. `terraform state push`
+
+#### Question O6-Q03 (`6a` | `multi(3)`)
+Which THREE items are stored directly inside a `terraform.tfstate` file? (Select THREE)
+- A. The `serial` integer
+- B. The `lineage` UUID
+- C. The compiled provider plugin binaries
+- D. Managed resource attribute values (including sensitive values in plaintext)
+- E. The `.tf` configuration source files
+
+#### Question O6-Q04 (`6c` | `true-false`)
+True or False: A `backend "s3"` block inside `terraform {}` can reference `var.bucket_name` to dynamically choose the S3 state bucket.
+
+#### Question O6-Q05 (`6b` | `single`)
+What is the primary reason teams enable shared state locking on a remote backend?
+- A. To encrypt the state file at rest
+- B. To eliminate the need for `terraform init`
+- C. To prevent concurrent state-modifying operations from overwriting and corrupting the state file
+- D. To enable remote execution of `terraform apply`
+
+#### Question O6-Q06 (`6c` | `single`)
+You have an existing local `terraform.tfstate` containing managed resources. You add a `backend "s3"` block, run `terraform init`, and type `no` when asked whether to copy existing state to the new backend. What happens?
+- A. Terraform encrypts and deletes the local `terraform.tfstate` file.
+- B. The local `terraform.tfstate` remains untouched on disk, and the new S3 backend starts with an empty state.
+- C. Terraform copies the local state to S3 anyway.
+- D. `terraform init` aborts without initializing the S3 backend.
+
+#### Question O6-Q07 (`6d` | `true-false`)
+True or False: `terraform apply -refresh-only` modifies cloud infrastructure to match your `.tf` configuration when drift is detected.
+
+#### Question O6-Q08 (`6d` | `single`)
+Which command is the safest way to preview what changes Terraform would make to the state file due to manual out-of-band cloud modifications?
+- A. `terraform refresh`
+- B. `terraform plan -refresh-only`
+- C. `terraform apply -auto-approve`
+- D. `terraform state pull`
+
+#### Question O6-Q09 (`6b` | `multi(3)`)
+Which THREE backends support shared team state locking? (Select THREE)
+- A. `local`
+- B. `s3` with `use_lockfile = true`
+- C. `gcs`
+- D. `azurerm`
+- E. `http` without a configured `lock_address`
+
+#### Question O6-Q10 (`6c` | `true-false`)
+True or False: When using a remote backend such as S3, Terraform writes a fresh `terraform.tfstate` copy to your local working directory after every successful `terraform apply`.
+
+#### Question O6-Q11 (`6d` | `single`)
+What is the purpose of a `moved` block in Terraform configuration?
+- A. It migrates cloud resources from one AWS region to another.
+- B. It declaratively updates a resource's address in state without destroying and recreating the real resource.
+- C. It copies a local state file to an S3 backend.
+- D. It acquires an exclusive state lock during refactoring.
+
+#### Question O6-Q12 (`6d` | `single`)
+An EC2 instance managed by Terraform is manually terminated in the AWS Console. What will `terraform plan` propose on the next run?
+- A. No changes, because Terraform silently removes missing resources from configuration.
+- B. Creating a new EC2 instance to bring reality back in line with configuration.
+- C. An immediate state-corruption error requiring `terraform state push`.
+- D. Running `terraform import` automatically.
+
+#### Question O6-Q13 (`6d` | `true-false`)
+True or False: Running `terraform state rm aws_instance.web` destroys the real EC2 instance before removing it from state.
+
+#### Question O6-Q14 (`6c` | `multi(2)`)
+Which TWO options are valid methods for passing omitted arguments to a partial `backend` block? (Select TWO)
+- A. `-backend-config="KEY=VALUE"` passed to `terraform init`
+- B. `-backend-config=PATH` pointing to a `.tfbackend` file passed to `terraform init`
+- C. Exporting `TF_BACKEND_BUCKET` as an environment variable
+- D. Referencing `local.bucket_name` inside the `backend` block
+
+#### Question O6-Q15 (`6d` | `single`)
+What happens when you run `terraform state rm aws_instance.web`?
+- A. Terraform destroys the EC2 instance in AWS and deletes it from state.
+- B. Terraform removes `aws_instance.web` from the state file while leaving the real EC2 instance running in AWS.
+- C. Terraform locks `aws_instance.web` with `prevent_destroy = true`.
+- D. Terraform renames `aws_instance.web` inside the state file.
+
+#### Question O6-Q16 (`6a` | `true-false`)
+True or False: When using the `local` backend, `terraform.tfstate.backup` is a JSON snapshot of the prior local state that can be copied back to `terraform.tfstate` to recover from a bad local state write.
+
+#### Question O6-Q17 (`6c` | `single`)
+A Terraform configuration declares both a `cloud {}` block and a `backend "s3" {}` block inside `terraform {}`. What happens when you run `terraform init`?
+- A. The `cloud` block takes precedence and `backend "s3"` is ignored.
+- B. The `backend "s3"` block takes precedence and `cloud` is ignored.
+- C. Terraform mirrors state to both HCP Terraform and S3 simultaneously.
+- D. Terraform exits with an error because `cloud` and `backend` blocks are mutually exclusive.
+
+#### Question O6-Q18 (`6b` | `true-false`)
+True or False: State locking only blocks concurrent `terraform apply` runs, so multiple engineers can run `terraform plan` (with default flags) simultaneously against a locking backend without encountering lock errors.
+
+#### Question O6-Q19 (`6d` | `single`)
+You rename `resource "aws_instance" "old_name"` to `resource "aws_instance" "new_name"` in configuration and want Terraform to update state without recreating the running instance. Which approach is declarative and recommended in Terraform 1.12?
+- A. Run `terraform state mv aws_instance.old_name aws_instance.new_name`.
+- B. Add a `moved { from = aws_instance.old_name; to = aws_instance.new_name }` block to configuration.
+- C. Edit `terraform.tfstate` manually in a text editor.
+- D. Run `terraform destroy` followed by `terraform apply`.
+
+#### Question O6-Q20 (`6a` | `multi(2)`)
+Which TWO statements about Terraform state files are true? (Select TWO)
+- A. State files should be committed directly to a public Git repository to enable collaboration.
+- B. State files can contain sensitive resource attributes in plaintext.
+- C. State files map Terraform configuration resource addresses to real-world resource IDs.
+- D. The `local` backend automatically encrypts `terraform.tfstate` with AES-256.
+
+#### Question O6-Q21 (`6b` | `scenario`)
+A team upgrading to Terraform 1.12 sees a deprecation warning on `dynamodb_table = "tf-locks"` inside their `backend "s3"` block. What is HashiCorp's recommended replacement?
+- A. Remove locking entirely because S3 locks automatically by default.
+- B. Enable S3-native state locking with `use_lockfile = true` inside `backend "s3"`.
+- C. Move the `dynamodb_table` setting into a `provider "aws"` block.
+- D. Switch to `backend "local"` with `encrypt = true`.
+
+#### Question O6-Q22 (`6b` | `command`)
+A CI runner crashed mid-apply while holding a remote state lock, leaving subsequent runs blocked with `Error acquiring the state lock`. After confirming that the crashed CI job is completely terminated and no other run is active, which command clears the stale lock?
+- A. `terraform state unlock <LOCK_ID>`
+- B. `terraform force-unlock <LOCK_ID>`
+- C. `terraform init -reconfigure`
+- D. `terraform apply -unlock`
+
+#### Question O6-Q23 (`6b` | `command`)
+Two automated CI pipelines occasionally overlap on the same Terraform workspace. Rather than failing immediately on a lock conflict or disabling locking, how should you instruct Terraform to wait up to 5 minutes for the lock to clear?
+- A. Pass `-lock=false` to `terraform apply`.
+- B. Pass `-lock-timeout=5m` to `terraform plan` and `terraform apply`.
+- C. Set `serial_timeout = "5m"` in the `backend` block.
+- D. Run `terraform force-unlock` before every CI job.
+
+#### Question O6-Q24 (`6c` | `scenario`)
+Your application stack reads a VPC ID from a networking stack's S3 state file using `data "terraform_remote_state" "network"`. What is an important security implication of using `terraform_remote_state`?
+- A. It exposes only outputs and automatically filters secrets out of the S3 bucket before download.
+- B. The caller must have read access to the entire remote state snapshot (including any secrets stored in that state), even though HCL only exposes root `outputs`.
+- C. It grants write access to modify the networking stack's state file.
+- D. It can read child module outputs even if the networking root module did not export them.
+
+#### Question O6-Q25 (`6c` | `troubleshoot`)
+During `terraform apply` against an S3 backend, your VPN drops right as Terraform tries to upload the updated state. What does Terraform do to prevent losing track of the newly created resources?
+- A. It automatically destroys all newly created resources to roll back.
+- B. It writes a local emergency snapshot named `errored.tfstate` in your working directory so you can recover state (for example, via `terraform state push errored.tfstate`).
+- C. It stores the state inside `.terraform.lock.hcl`.
+- D. It discards the state changes silently.
+
+#### Question O6-Q26 (`6c` | `compare`)
+How does `terraform init -reconfigure` differ from `terraform init -migrate-state` when changing backend settings?
+- A. `-reconfigure` copies existing state to the new backend, while `-migrate-state` deletes the old state.
+- B. `-reconfigure` initializes the new backend cleanly without copying any existing state, whereas `-migrate-state` attempts to copy existing state into the new backend.
+- C. `-reconfigure` only upgrades providers, while `-migrate-state` only downloads modules.
+- D. Both flags behave identically.
+
+#### Question O6-Q27 (`6d` | `code`)
+You are handing off an S3 bucket (`aws_s3_bucket.shared`) to another team's Terraform repository. You remove the `resource` block from your `.tf` files and want Terraform 1.12 to drop the bucket from your state declaratively during `apply` **without** deleting the bucket in AWS. Which block should you add?
+- A. `moved { from = aws_s3_bucket.shared; to = null }`
+- B. `removed { from = aws_s3_bucket.shared; lifecycle { destroy = false } }`
+- C. `removed { from = aws_s3_bucket.shared; lifecycle { prevent_destroy = true } }`
+- D. `import { from = aws_s3_bucket.shared; destroy = false }`
+
+#### Question O6-Q28 (`6d` | `true-false`)
+True or False: In a Terraform 1.7+ `removed` block, if you set `lifecycle { destroy = true }` (or omit `destroy = false`), Terraform destroys the real-world resource in addition to removing it from state.
+
+#### Question O6-Q29 (`6d` | `troubleshoot`)
+Before uploading a local state file via `terraform state push`, which two metadata fields does Terraform inspect by default to protect you from accidentally overwriting newer or unrelated remote state?
+- A. `version` and `terraform_version`
+- B. `lineage` and `serial`
+- C. `outputs` and `dependencies`
+- D. `bucket` and `region`
+
+#### Question O6-Q30 (`6a` | `true-false`)
+True or False: After running `terraform apply` for the very first time in a brand-new working directory using the `local` backend, `terraform.tfstate.backup` is not created yet because there was no prior state file to back up.
+
+<details>
+<summary>Show Answers and Explanations (Objective 6 Quiz)</summary>
+
+- **O6-Q01: False**
+  - **Explanation:** The `local` backend uses OS system-API locking on a single machine only. It cannot coordinate locks across separate developer laptops or CI runners.
+  - **Source:** [Backend Type: local (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/local)
+
+- **O6-Q02: B (`terraform init -migrate-state`)**
+  - **Explanation:** `terraform init -migrate-state` initializes the new S3 backend and copies your existing local state into it without prompting. `apply` (**A**) fails before re-initializing, `plan -reconfigure` (**C**) is invalid, and `state push` (**D**) is an emergency low-level command.
+  - **Source:** [Command: init (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/init#backend-initialization)
+
+- **O6-Q03: A, B, D**
+  - **Explanation:** `terraform.tfstate` stores `serial` (**A**), `lineage` (**B**), and resource attribute values including plaintext secrets (**D**). Provider binaries (**C**) live in `.terraform/providers/`, and `.tf` source files (**E**) live in your working directory/Git.
+  - **Source:** [State Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state)
+
+- **O6-Q04: False**
+  - **Explanation:** Variables, locals, and other expressions are forbidden inside `backend` blocks because `terraform init` configures the backend before any variables are evaluated. Use partial configuration (`-backend-config`) instead.
+  - **Source:** [Backend Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend)
+
+- **O6-Q05: C (Prevents concurrent state-modifying operations from corrupting state)**
+  - **Explanation:** Locking ensures only one run modifies state at a time so teammates do not overwrite each other's updates and orphan resources. Encryption (**A**), skipping `init` (**B**), and remote execution (**D**) are unrelated to locking.
+  - **Source:** [State Locking (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking)
+
+- **O6-Q06: B (Local state stays untouched on disk; S3 backend starts empty)**
+  - **Explanation:** Answering `no` simply declines to copy your local state into S3; it does **not** delete your local `terraform.tfstate` file (**A** is a common myth!). The new S3 backend initializes with an empty state.
+  - **Source:** [Command: init (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/init#backend-initialization)
+
+- **O6-Q07: False**
+  - **Explanation:** `-refresh-only` only syncs the **state file** with real-world reality; it never modifies cloud resources.
+  - **Source:** [Command: apply (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/apply#planning-modes)
+
+- **O6-Q08: B (`terraform plan -refresh-only`)**
+  - **Explanation:** `plan -refresh-only` shows a read-only preview of state changes needed to match reality without changing state or infrastructure. Deprecated `terraform refresh` (**A**) mutates state with zero preview, `apply -auto-approve` (**C**) changes real infrastructure immediately, and `state pull` (**D**) just prints existing state without refreshing.
+  - **Source:** [Command: plan (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/plan#planning-modes)
+
+- **O6-Q09: B, C, D**
+  - **Explanation:** `s3` with `use_lockfile = true` (**B**), `gcs` (**C**), and `azurerm` (**D**) all support shared team locking. `local` (**A**) only locks on one machine, and `http` without `lock_address` (**E**) does not lock state.
+  - **Source:** [State Locking (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking)
+
+- **O6-Q10: False**
+  - **Explanation:** With a remote backend, state is held in memory during operations and written directly to the remote store. (The only exception is an emergency `errored.tfstate` if the remote write fails.)
+  - **Source:** [Remote State (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/remote)
+
+- **O6-Q11: B (Declaratively renames a resource address in state without recreating it)**
+  - **Explanation:** `moved` tells Terraform "this existing state entry now belongs to this new address in my `.tf` files," avoiding unnecessary destroy-and-recreate outages.
+  - **Source:** [State Refactoring (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/refactoring)
+
+- **O6-Q12: B (Proposes to recreate the EC2 instance)**
+  - **Explanation:** During plan refresh, Terraform discovers the instance is gone in AWS while your `.tf` file still declares it, so Terraform proposes `+ create` to restore your desired state.
+  - **Source:** [Manage Resource Drift](https://developer.hashicorp.com/terraform/tutorials/state/resource-drift)
+
+- **O6-Q13: False**
+  - **Explanation:** `terraform state rm` removes the tracking entry from state **only**; the real cloud resource continues running untouched.
+  - **Source:** [Command: state rm (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/rm)
+
+- **O6-Q14: A, B**
+  - **Explanation:** Partial backend config is supplied via `-backend-config="KEY=VALUE"` (**A**) or `-backend-config=PATH` (**B**) on `terraform init`. Neither `TF_BACKEND_*` (**C**) nor `locals` inside `backend {}` (**D**) works.
+  - **Source:** [Partial Backend Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend#partial-configuration)
+
+- **O6-Q15: B (Removes from state without destroying the real EC2 instance)**
+  - **Explanation:** `state rm` makes Terraform "forget" the resource without touching AWS. Remember to also remove the `resource` block from `.tf` (or use a declarative `removed` block instead) so the next `apply` does not spin up a duplicate!
+  - **Source:** [Command: state rm (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/rm)
+
+- **O6-Q16: True**
+  - **Explanation:** Before modifying an existing local state file, the `local` backend copies the prior snapshot to `terraform.tfstate.backup`, giving you a one-step JSON rollback if needed.
+  - **Source:** [Backend Type: local (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/local)
+
+- **O6-Q17: D (Raises an error because they are mutually exclusive)**
+  - **Explanation:** A Terraform configuration may have at most one state configuration block: either `cloud {}` OR `backend "<type>" {}`, never both.
+  - **Source:** [Backend Configuration (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend)
+
+- **O6-Q18: False**
+  - **Explanation:** By default, `terraform plan` **does acquire a state lock** (so state cannot shift mid-refresh). Concurrent `plan` runs against a locking backend will block or error unless `-lock=false` is explicitly passed.
+  - **Source:** [State Locking (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking)
+
+- **O6-Q19: B (Add a `moved` block to configuration)**
+  - **Explanation:** `moved` blocks (Terraform 1.1+) are declarative, version-controlled in Git, visible in `plan` reviews, and work cleanly in CI/CD. `state mv` (**A**) is imperative, manual JSON edits (**C**) are dangerous, and destroy/recreate (**D**) causes downtime.
+  - **Source:** [State Refactoring (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/refactoring)
+
+- **O6-Q20: B, C**
+  - **Explanation:** State maps HCL addresses to real-world IDs (**C**) and stores resource attributes including sensitive values in plaintext (**B**). Never commit state to Git (**A**), and the `local` backend does not encrypt state (**D**).
+  - **Source:** [State Overview (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state)
+
+- **O6-Q21: B (Enable S3-native locking with `use_lockfile = true`)**
+  - **Explanation:** `use_lockfile = true` (Terraform 1.10+, standard in 1.12) replaces deprecated `dynamodb_table` with native S3 `.tflock` conditional writes. S3 does not lock automatically (**A**), `dynamodb_table` does not belong in `provider "aws"` (**C**), and `local` (**D**) breaks team collaboration.
+  - **Source:** [Backend Type: s3 (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/s3)
+
+- **O6-Q22: B (`terraform force-unlock <LOCK_ID>`)**
+  - **Explanation:** `terraform force-unlock <LOCK_ID>` manually releases an abandoned lock after you verify no active run is still executing. The other commands (**A**, **D**) do not exist, and `-reconfigure` (**C**) does not clear a remote state lock.
+  - **Source:** [Command: force-unlock (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/force-unlock)
+
+- **O6-Q23: B (Pass `-lock-timeout=5m`)**
+  - **Explanation:** `-lock-timeout=5m` keeps locking enabled while patiently retrying for up to 5 minutes until the first run finishes. Passing `-lock=false` (**A**) or running `force-unlock` automatically (**D**) causes state corruption, and `serial_timeout` (**C**) does not exist.
+  - **Source:** [State Locking (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking)
+
+- **O6-Q24: B (Requires read access to the entire remote state snapshot)**
+  - **Explanation:** Although HCL only exposes `.outputs`, `terraform_remote_state` downloads the whole state JSON behind the scenes, exposing any secrets inside that state to the reader. That is why HashiCorp recommends `tfe_outputs` in HCP Terraform or publishing values to external stores like SSM Parameter Store.
+  - **Source:** [The `terraform_remote_state` Data Source (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/remote-state-data)
+
+- **O6-Q25: B (Writes a local `errored.tfstate` recovery file)**
+  - **Explanation:** When a remote state write fails, Terraform dumps the in-memory state to `errored.tfstate` locally so you do not lose track of newly provisioned resources. Once connectivity returns, you inspect and recover carefully with `terraform state push errored.tfstate`.
+  - **Source:** [Remote State (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/remote)
+
+- **O6-Q26: B (`-reconfigure` skips migration; `-migrate-state` copies existing state)**
+  - **Explanation:** Use `-migrate-state` when moving an active deployment to a new backend so your state comes along; use `-reconfigure` when you intentionally want to connect cleanly to a different backend without copying previous state.
+  - **Source:** [Command: init (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/init#backend-initialization)
+
+- **O6-Q27: B (`removed { from = aws_s3_bucket.shared; lifecycle { destroy = false } }`)**
+  - **Explanation:** The `removed` block (Terraform 1.7+) with `lifecycle { destroy = false }` declaratively stops tracking the resource in state while leaving the actual S3 bucket intact in AWS. `moved` (**A**) cannot target `null`, `prevent_destroy` (**C**) is not valid inside `removed`, and `import` (**D**) brings resources into state rather than removing them.
+  - **Source:** [Removing Resources (`removed` block, v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/resources/syntax#removing-resources)
+
+- **O6-Q28: True**
+  - **Explanation:** Inside a `removed` block, `destroy` defaults to `true`, meaning Terraform destroys the real infrastructure unless you explicitly set `lifecycle { destroy = false }` to forget it without destroying.
+  - **Source:** [Removing Resources (`removed` block, v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/resources/syntax#removing-resources)
+
+- **O6-Q29: B (`lineage` and `serial`)**
+  - **Explanation:** `terraform state push` refuses to upload if the `lineage` UUID does not match (wrong workspace/state ancestry) or if the local `serial` is not higher than the remote `serial` (stale copy), protecting you from clobbering teammates' changes unless you dangerously pass `-force`.
+  - **Source:** [Command: state push (v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state/push)
+
+- **O6-Q30: True**
+  - **Explanation:** `terraform.tfstate.backup` is created only when the `local` backend overwrites an **already existing** `terraform.tfstate`. On the very first `apply`, there is no previous state to back up yet!
+  - **Source:** [Backend Type: local (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/local)
+
+</details>
+
+---
+
+## Quick Revision Summary
+
+- **Local Backend (`6a`):** Default `terraform.tfstate` (plaintext JSON), `terraform.tfstate.backup` on subsequent writes, OS-level single-machine locking only (no shared team locking). Key fields: `serial` (version counter), `lineage` (ancestry UUID).
+- **State Locking (`6b`):** Acquired automatically on `plan`, `apply`, `destroy`, and state writes. On S3 in Terraform 1.12, use **`use_lockfile = true`** (`dynamodb_table` is **deprecated**). Use `-lock-timeout=5m` to wait; avoid `-lock=false`; use `terraform force-unlock <ID>` only after confirming the previous run is dead.
+- **Remote Backends (`6c`):** No variables in `backend {}`; use partial config (`-backend-config`). `cloud` and `backend` are mutually exclusive. `-migrate-state` copies state; `-reconfigure` starts fresh; typing `no` leaves local state intact. Failed remote writes save `errored.tfstate`. `terraform_remote_state` reads root outputs only, **but requires full state read access** (prefer `tfe_outputs` or external stores).
+- **Drift & Refactoring (`6d`):** Detect drift safely with `plan -refresh-only` / `apply -refresh-only` (`terraform refresh` is deprecated). Prefer declarative **`moved`** blocks (1.1+) over `state mv` and **`removed`** blocks (`1.7+`, `lifecycle { destroy = false }`) over `state rm`. Never edit JSON state by hand.
+
+---
+
+## Official References
+
+- [State Overview (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state)
+- [Backend Configuration (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend)
+- [Backend Type: local (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/local)
+- [Backend Type: s3 (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/backend/s3)
+- [State Locking (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/locking)
+- [The `terraform_remote_state` Data Source (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/state/remote-state-data)
+- [State Refactoring (`moved`, Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/modules/develop/refactoring)
+- [Removing Resources (`removed`, Terraform v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x/resources/syntax#removing-resources)
+- [Command: state (Terraform v1.12.x)](https://developer.hashicorp.com/terraform/cli/v1.12.x/commands/state)
+
+---
+
+> **Checkpoint before you move on:** You just survived the most nerve-wracking chapter in Terraform operations! From here on out, whenever someone whispers *"maybe I'll just open `terraform.tfstate` in Notepad and tweak one line,"* you officially have permission to gently confiscate their keyboard and hand them a `moved` block instead.
+>
+> **Scored under 70% on this Objective 6 quiz?** Totally normal! State management packs a ton of subtle distinctions (`-migrate-state` vs `-reconfigure`, `plan` locking by default, `use_lockfile` vs deprecated `dynamodb_table`, and `removed { destroy = false }`). Even on my first run through Terraform state docs, I kept mixing up `-refresh-only` with `state rm` until I actually broke and fixed files locally. Take a breather, replay [`examples/06d-drift-moved-removed/`](./examples/06d-drift-moved-removed/) once more, and watch how cleanly the rules lock into place.
+
+Next up: [Objective 7: Maintain infrastructure with Terraform](./07-Maintain-infrastructure-with-terraform.md)

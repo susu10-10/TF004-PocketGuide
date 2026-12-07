@@ -114,9 +114,9 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 | Obj 2: Terraform fundamentals | ≥ 25 | 25 verified (`O2-Q01` to `O2-Q25`) + 12 mini-quiz |
 | Obj 3: Core Terraform workflow | ≥ 25 | 25 verified (`O3-Q01` to `O3-Q25`) + 21 mini-quiz |
 | Obj 4: Terraform configuration (Parts 1 & 2) | ≥ 35 | 39 verified (`O4-Q01` to `O4-Q39`) + 24 mini-quiz |
-| Obj 5: Terraform modules | ≥ 25 | Audit & upgrade pending |
-| Obj 6: Terraform state management | ≥ 30 | Audit & upgrade pending |
-| Obj 7: Maintain infrastructure with Terraform | ≥ 15 | Audit & upgrade pending |
+| Obj 5: Terraform modules | ≥ 25 | 25 verified (`O5-Q01` to `O5-Q25`) + 12 mini-quiz |
+| Obj 6: Terraform state management | ≥ 30 | 30 verified (`O6-Q01` to `O6-Q30`) + 12 mini-quiz |
+| Obj 7: Maintain infrastructure with Terraform | ≥ 15 | 18 verified (`O7-Q01` to `O7-Q18`) + 9 mini-quiz |
 | Obj 8: HCP Terraform | ≥ 20 | Audit & upgrade pending |
 | Mixed cross-objective scenarios | 40 | Planned |
 
