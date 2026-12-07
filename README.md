@@ -49,6 +49,10 @@ All you need is your own computer, the `terraform` CLI installed, and a bit of s
 | **6** | Terraform state management | `6a` to `6d` | [06-Terraform-state-management.md](./06-Terraform-state-management.md) |
 | **7** | Maintain infrastructure with Terraform | `7a` to `7c` | [07-Maintain-infrastructure-with-terraform.md](./07-Maintain-infrastructure-with-terraform.md) |
 | **8** | HCP Terraform | `8a` to `8d` | [08-Hcp-Terraform-1.md](./08-Hcp-Terraform-1.md) |
+| **Cheat Sheet** | Exam Quick-Revision Sheet | All objectives (`1a` to `8d`) | [09-Terraform-Exam-Cheat-Sheet.md](./09-Terraform-Exam-Cheat-Sheet.md) |
+| **Practice Exam** | 40 Mixed Cross-Objective Scenarios | `MIX-Q01` to `MIX-Q40` | [10-Terraform-Scenario-Based-Practice.md](./10-Terraform-Scenario-Based-Practice.md) |
+| **Troubleshooting** | Symptom-to-Fix Diagnostic Index | Common CLI & HCP errors | [11-Terraform-Troubleshooting-Guide.md](./11-Terraform-Troubleshooting-Guide.md) |
+| **Workbook** | Hands-On Labs Workbook | Index over 25 `examples/` labs | [12-Terraform-Hands-On-Labs.md](./12-Terraform-Hands-On-Labs.md) |
 | **Appendix** | Terraform CLI Quick Reference | Commands & CI patterns | [CLI-Appendix.md](./CLI-Appendix.md) |
 | **Labs** | Local Hands-On Examples | Runnable `examples/` guide | [examples/README.md](./examples/README.md) |
 
@@ -117,8 +121,8 @@ See [examples/README.md](./examples/README.md) for prerequisites and lab instruc
 | Obj 5: Terraform modules | ≥ 25 | 25 verified (`O5-Q01` to `O5-Q25`) + 12 mini-quiz |
 | Obj 6: Terraform state management | ≥ 30 | 30 verified (`O6-Q01` to `O6-Q30`) + 12 mini-quiz |
 | Obj 7: Maintain infrastructure with Terraform | ≥ 15 | 18 verified (`O7-Q01` to `O7-Q18`) + 9 mini-quiz |
-| Obj 8: HCP Terraform | ≥ 20 | Audit & upgrade pending |
-| Mixed cross-objective scenarios | 40 | Planned |
+| Obj 8: HCP Terraform | ≥ 20 | 25 verified (`O8-Q01` to `O8-Q25`) + 12 mini-quiz |
+| Mixed cross-objective scenarios | 40 | 40 verified (`MIX-Q01` to `MIX-Q40`) |
 
 
 
