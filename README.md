@@ -1,4 +1,4 @@
-# Terraform Associate 004 Pocket Guide
+# Terraform Associate (004) Pocket Guide
 
 ## Certification
 
@@ -11,76 +11,133 @@
   />
 </a>
 
+A concise, practical study guide for the **HashiCorp Certified: Terraform Associate (004)** exam built to be free, local-first, and accurate to the **Terraform 1.12** exam baseline.
 
-A concise, structured study material made to assist in preparation for the **HashiCorp Certified: Terraform Associate (004)** exam.  
+All technical explanations and references follow the [Terraform Language Documentation (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x) and HashiCorp's [Terraform Associate (004) Exam Content List](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-review-004).
 
-Reference for this study comes from the **Official Terraform Documentation** and the [**Terraform Associate 004 Learning Path**](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-study-004).
+---
 
+## Why This Project Exists
 
-## 💡 What's the Point of This Project?
+I put this guide together because paid courses are not always in the budget, or a priority for everyone. The official Terraform documentation is without a doubt the best place to learn, but it is easy to get lost in it when you are starting out.
 
-This guide is something i put together because i understand that the budget for paid courses isn't always available for everyone, or a priority for some. The official docs is without a doubt the best place for learning, but it is easy to get lost when you're a beginner.
+I used only the official docs to prepare for my exam and passed on the first try. I focused on the **core workflow** and **hands-on practice**, without needing to spin up paid cloud infrastructure (though cloud experience can certainly help).
 
-I only used the official docs to prepare for my exam, and i passed on the first try. I focused on the **core workflow** and **hands-on practice**, without needing to set up any cloud infrastructure. (although it can help). 
+All you need is your own computer, the `terraform` CLI installed, and a bit of steady practice. In this guide, I am **_paying it forward_** by turning those notes into a free, structured resource you can trust for both real work and the 004 exam.
 
-All you require is your own computer, with terraform installed, plus a bit of time and dedication, and you will be able to develop a strong terraform foundation.
+---
 
-In this guide, i am sort of **_Paying it Forward_**, and help you in passing your exam using free and top-quality resources. 
+## Who This Guide Is For & Study Paths
 
-## 📖 How To Get The Most Out Of This Guide?
+| Audience | What you will get | Recommended path |
+|---|---|---|
+| **Beginners** | Learn Infrastructure as Code (IaC) and Terraform from scratch without prior cloud, or networking, background assumed, and run core labs on your laptop for free. | Read Objectives **1 → 8** in order. Run each local lab in [examples/](./examples/README.md) as you go, and take the chapter quiz before moving on. |
+| **Practitioners** | Look up a concept, CLI flag, state command, or comparison in under a minute with current Terraform 1.12 syntax and clear deprecation warnings. | Jump straight to the relevant chapter via the Table of Contents below or open the [CLI Appendix](./CLI-Appendix.md). |
+| **004 Exam Candidates** | Match scenarios to the exact 004 sub-objectives (`1a`–`8d`), rule out distractors with clear reasons, and revise fast. | Focus on the 004 emphasis areas (`4f` dependencies/lifecycle, `4g` custom conditions, `4h` ephemeral values/write-only args/Vault, `6b` S3 `use_lockfile`, `8c` projects/variable sets), review every **"How HashiCorp Can Test This"** section, and drill the chapter quizzes. |
 
-- **Follow Your Desired Exam Objective:** Go through the links below to get to specific points of the exam.
+---
 
-- **Thorough Explanation:** To make sure you completely grasp the material, every chapter outlines ✅ major topics, 🛠️ HCL codes, 🛠️ Exam tips, and 🔗 links to the official documentation.
+## Table of Contents (Official 004 Objectives)
 
-- **Test Your Knowledge:** Quite often, the end of each objective is followed by a Mini Quiz and an Up to 20-Question Quiz. In alignment with [Terraform exam sample format](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-questions-004), you can use the `Show Answers` to check your answers.
+| # | Official Objective (004) | Sub-Objectives | Chapter |
+|---|---|---|---|
+| **1** | Infrastructure as Code (IaC) with Terraform | `1a`–`1c` | [01-Infrastructure-as-Code-with-Terraform.md](./01-Infrastructure-as-Code-with-Terraform.md) |
+| **2** | Terraform fundamentals | `2a`–`2d` | [02-Terraform-fundamentals.md](./02-Terraform-fundamentals.md) |
+| **3** | Core Terraform workflow | `3a`–`3g` | [03-Core-Terraform-workflow.md](./03-Core-Terraform-workflow.md) |
+| **4 (Part 1)** | Terraform configuration: Resources, Data, Variables & Types | `4a`–`4d` | [04-Terraform-configuration-part-1.md](./04-Terraform-configuration-part-1.md) |
+| **4 (Part 2)** | Terraform configuration: Expressions, Dependencies, Conditions & Sensitive Data | `4e`–`4h` | [04-Terraform-configuration-part-2.md](./04-Terraform-configuration-part-2.md) |
+| **5** | Terraform modules | `5a`–`5d` | [05-Terraform-modules.md](./05-Terraform-modules.md) |
+| **6** | Terraform state management | `6a`–`6d` | [06-Terraform-state-management.md](./06-Terraform-state-management.md) |
+| **7** | Maintain infrastructure with Terraform | `7a`–`7c` | [07-Maintain-infrastructure-with-terraform.md](./07-Maintain-infrastructure-with-terraform.md) |
+| **8** | HCP Terraform | `8a`–`8d` | [08-Hcp-Terraform-1.md](./08-Hcp-Terraform-1.md) |
+| **Appendix** | Terraform CLI Quick Reference | Commands & CI patterns | [CLI-Appendix.md](./CLI-Appendix.md) |
+| **Labs** | Local Hands-On Examples | Runnable `examples/` guide | [examples/README.md](./examples/README.md) |
 
-- **Regularly Review:** Go over portions of the text as frequently as you feel necessary to solidify your knowledge and memory.
+---
 
-- **Manage Your Time:** Determine a study timetable that gives you enough time to finish all the subjects without a rush.
+## Quick Start: Zero-Cloud Terraform in 10 Lines
 
-- **Enjoy The Process:** Learning is a journey.
-
-
-## 📚 Table of Contents
-
-1. [Understand Infrastructure as Code (IaC) Concepts](./01-Infrastructure-as-Code-with-Terraform.md)
-2. [Understand Terraform’s Purpose](./02-Terraform-fundamentals.md)
-3. [Understand Terraform Basics](./03-Core-Terraform-workflow.md)
-4. [Use Terraform CLI: Part-1](./04-Terraform-configuration-part-1.md)
-5. [Use Terraform CLI: Part-2](./04-Terraform-configuration-part-2.md)
-6. [Terraform Modules](./05-Terraform-modules.md)
-7. [Terraform State Management](./06-Terraform-state-management.md)
-8. [Maintain Infrastructure with Terraform](./07-Maintain-infrastructure-with-terraform.md)
-9. [Terraform Cloud (HCP Terraform)](./08-Hcp-Terraform-1.md)
-10. [Command Line Appendix](./CLI-Appendix.md)
-
-
-## 🛠️ Example Snippets
+You do not need an AWS, Azure, or GCP account to practice Terraform. The `hashicorp/local` provider lets you run the full `init` → `plan` → `apply` → `destroy` workflow right on your laptop:
 
 ```hcl
-# Basic resource example
-resource "aws_instance" "example" {
-  ami           = "ami-123456"
-  instance_type = "t2.micro"
+terraform {
+  required_version = ">= 1.12.0"
+  required_providers {
+    local = { source = "hashicorp/local", version = "~> 2.5" }
+  }
+}
+
+resource "local_file" "hello" {
+  filename = "${path.module}/hello.txt"
+  content  = "Terraform manages this file declaratively."
 }
 ```
 
-When you have worked on the material enough, take the **Up to 20-Question Quiz** for each objective to challenge and refresh your knowledge. You can find the answers by clicking on the `Show Answers` button at the end of each quiz. 
+Save this as `main.tf` in an empty folder and run `terraform init`, `terraform plan`, and `terraform apply`. When you are done experimenting, run `terraform destroy` to clean up.
 
-## 🔗 HashiCorp Resources for Exam
+---
 
-- [Exam Objectives (004)](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-review-004)
-- [Official Study Guide](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-study-004)
-- [Sample Questions](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-questions-004)
+## Version & Source Policy
 
+- **Exam baseline:** HashiCorp's Terraform Associate (004) exam tests against **Terraform 1.12**. Documentation links are pinned to `v1.12.x` where versioned URLs exist.
+- **Version labels:** Features tied to specific releases are labelled inline (for example, `import` blocks `1.5+`, ephemeral values `1.10+`, write-only arguments `1.11+`).
+- **Beyond 1.12:** Features introduced after Terraform 1.12 appear only in clearly marked `Beyond the exam (Terraform 1.13+)` callouts and never in practice quizzes.
+- **Deprecated features:** Older patterns you may still encounter in the wild (such as S3 `dynamodb_table` locking, `terraform refresh`, or `terraform taint`) are shown only as *recognise and avoid*, labelled **Deprecated**, next to their modern replacement.
+- **Local validation note:** Runnable examples pin `required_version = ">= 1.12.0"` so both exam-era and newer Terraform CLIs can run them. Where examples are validated on a newer local Terraform CLI (such as `1.15.8`), the validation label states the exact CLI version used.
 
-## 📄 License
+---
 
-MIT License free to use, share, and modify.
+## Hands-On Labs & Validation Labels
 
+Core labs use local-only providers (`hashicorp/local`, `hashicorp/random`, and Terraform's built-in `terraform_data` resource) so you can run them without cloud credentials or bills. Cloud and HCP Terraform snippets are used only when a concept requires them, and always note the provider, auth method, likely cost, and cleanup steps.
 
-## 🤝 Contributions
+See [examples/README.md](./examples/README.md) for prerequisites and lab instructions. Every code example carries one of these verification labels:
 
-Pull requests are very much welcome! Help us by reporting bugs, adding more example, and improving the content. Let's make this guide better together!
+| Label | Meaning |
+|---|---|
+| `✅ validated (fmt+validate)` | Checked with `terraform fmt -check` and `terraform validate` (exact Terraform CLI version stated). |
+| `▶️ executed locally` | Actually run end-to-end (`init`, `plan`, `apply`, `destroy`) on a local machine with zero cloud credentials. |
+| `🧪 syntax-only` | Cloud, Vault, or HCP Terraform configuration illustrated for reading/reference; not applied locally. |
+| `⚠️ untested: <reason>` | Could not be verified automatically; reason stated explicitly. |
 
+---
+
+## How the Practice Questions Work
+
+- **Original practice material:** Every quiz in this guide consists of **original certification-style practice questions** written from the public Terraform documentation. They are not official HashiCorp exam questions and do not reproduce real exam content.
+- **Exam strategy disclaimer:** Each chapter's **"How HashiCorp Can Test This"** section reflects general study strategy, terminology contrasts, and common practitioner mistakes,and not knowledge of undisclosed exam questions.
+- **Hidden answers:** Answers live inside collapsible `<details>` (`Show answers`) blocks at the end of each quiz so you can test yourself before checking explanations.
+- **Verified question counts (updated as each 2.0 chapter upgrade completes):**
+
+| Objective | Chapter Quiz Target | Status |
+|---|---:|---|
+| Obj 1: IaC with Terraform | ≥ 25 | Audit & upgrade pending |
+| Obj 2: Terraform fundamentals | ≥ 25 | Audit & upgrade pending |
+| Obj 3: Core Terraform workflow | ≥ 25 | Audit & upgrade pending |
+| Obj 4: Terraform configuration (Parts 1 & 2) | ≥ 35 | Audit & upgrade pending |
+| Obj 5: Terraform modules | ≥ 25 | Audit & upgrade pending |
+| Obj 6: Terraform state management | ≥ 30 | Audit & upgrade pending |
+| Obj 7: Maintain infrastructure with Terraform | ≥ 15 | Audit & upgrade pending |
+| Obj 8: HCP Terraform | ≥ 20 | Audit & upgrade pending |
+| Mixed cross-objective scenarios | 40 | Planned |
+
+---
+
+## Official HashiCorp Resources for the 004 Exam
+
+- [Exam Content List: Terraform Associate (004)](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-review-004)
+- [Official Study Guide: Terraform Associate (004)](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-study-004)
+- [Official Sample Questions: Terraform Associate (004)](https://developer.hashicorp.com/terraform/tutorials/certification-004/associate-questions-004)
+- [Terraform Language Documentation (v1.12.x)](https://developer.hashicorp.com/terraform/language/v1.12.x)
+
+---
+
+## License
+
+MIT License: free to use, share, and modify.
+
+---
+
+## Contributions
+
+Pull requests and issue reports are welcome! Help improve this guide by reporting technical bugs, clarifying beginner explanations, or suggesting better local examples. Let's make this guide better together.

@@ -1,3 +1,14 @@
 obj8-labs
 08-HCP-Terraform.md
 End.md
+
+# Terraform runtime and state artifacts (never ignore .terraform.lock.hcl)
+**/.terraform/*
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.log
+

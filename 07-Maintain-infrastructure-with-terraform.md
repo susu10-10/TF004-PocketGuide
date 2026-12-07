@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 6](./06-Terraform-state-management.md) | [Next, Objective 8: HCP Terraform →](./08-Hcp-Terraform-1.md)
+
 # Objective 7: Maintain infrastructure with Terraform
 
 Now that you deeply understand state, it's time to master the operational lifecycle. This objective covers three key areas that every Terraform practitioner needs in production:
@@ -879,4 +881,4 @@ Which of the following are limitations of the `import` block? (Select **TWO**)
 
 You have come a long way from what is Terraform to how to maintain infrastructure with Terraform. In the next and final objective, we will explore HCP Terraform, HashiCorp's managed Terraform service that provides additional features for collaboration, governance, and automation.
 
-Let's proceed to [**Objective 8: Use HCP Terraform**](./08-HCP-Terraform.md), the final objective of the Associate certification.
+Let's proceed to [**Objective 8: Use HCP Terraform**](./08-Hcp-Terraform-1.md), the final objective of the Associate certification.

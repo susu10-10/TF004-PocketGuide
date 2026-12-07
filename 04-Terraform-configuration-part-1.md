@@ -1,3 +1,5 @@
+[← README](./README.md) | [← Previous: Objective 3](./03-Core-Terraform-workflow.md) | [Next, Objective 4 (Part 2): Terraform Configuration →](./04-Terraform-configuration-part-2.md)
+
 # Objective 4: Terraform configuration
 
 **Objective 4** is the largest and most detailed section. It covers the entire Terraform configuration language: resources, data sources, variables, outputs, expressions, functions, dependencies, conditions, and sensitive data management. This is where you learn to write Terraform code.
