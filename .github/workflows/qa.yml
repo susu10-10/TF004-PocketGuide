@@ -1,8 +1,6 @@
 name: TF004 Pocket Guide QA
 
 on:
-  push:
-    branches: [main, v2-revamp]
   pull_request:
     branches: [main, v2-revamp]
   workflow_dispatch:
